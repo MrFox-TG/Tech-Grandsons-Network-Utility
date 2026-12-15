@@ -1,8 +1,8 @@
 # Tech Grandsons Network Utility
 
 TG Network Utility is a Linux-only desktop toolkit for network troubleshooting,
-from Tech Grandsons, LLC. This is an early **beta**. DNS lookup works; everything
-else below is planned. The runtime version is shown in the sidebar footer.
+from Tech Grandsons, LLC. This is an early **beta**. The runtime version is shown
+in the sidebar footer.
 
 ## Features
 
@@ -10,7 +10,8 @@ else below is planned. The runtime version is shown in the sidebar footer.
 - [x] IPv4/IPv6 reverse lookup; system, Cloudflare, Google, Quad9, and custom DNS;
   UDP/TCP; TTL, responding server IP, elapsed time, and copy as JSON.
 - [ ] Ping/continuous graph, traceroute/MTR, port checks, and LAN discovery.
-- [ ] SSH, serial console, local interfaces and routes, and subnet calculator.
+- [x] SSH client and serial console with tabbed terminals and optional received-byte logs.
+- [ ] Local interfaces and routes, and subnet calculator.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.
 - [ ] LLDP/CDP, TFTP, syslog, SNMP, Wi-Fi, iperf3, shared export, and scan history.
 
@@ -22,6 +23,23 @@ uses the nameservers in `/etc/resolv.conf`; the lookup does not apply search
 suffixes or `/etc/hosts`. Names are queried as absolute. UDP retries over TCP
 when a response is truncated. Custom resolvers can be separated by commas or
 whitespace. Public and custom resolvers receive the names you query.
+
+SSH verifies the server against `~/.ssh/known_hosts`. For a first connection,
+verify the displayed SHA256 fingerprint independently before choosing **Trust
+once** or **Trust and save**. A known host with an unpinned key is blocked.
+This client does not read OpenSSH client config or support host CAs; use a pinned
+raw host key. Authenticate using a password, an OpenSSH private key (including
+passphrase-protected keys), or the agent available through `SSH_AUTH_SOCK`.
+Profiles are saved under `$XDG_CONFIG_HOME/tg-netutil/sessions.json` (default
+`~/.config/tg-netutil/sessions.json`). Remembered passwords and passphrases are
+stored only in the desktop Secret Service, which must be available and unlocked.
+
+Serial lists `/dev/ttyS*`, `/dev/ttyUSB*`, and `/dev/ttyACM*`. Your account must
+have access to the device, usually through the `uucp` group on Arch or `dialout`
+on Debian/Ubuntu. Log out and back in after membership changes. Use the tab
+controls to change local echo, Enter's line ending, or the received-byte hex view,
+or to send a break. A session log records raw received bytes, which may include
+sensitive content; use a new absolute file path and keep logs private.
 
 ## Build from source
 
@@ -84,7 +102,7 @@ sudo setcap cap_net_raw=ep /path/to/tg-netutil
 ```
 
 Capabilities can be lost when the binary is replaced. Do not grant them for the
-current DNS-only build. Scan only networks and systems you own or are explicitly
+DNS, SSH, or serial tools. Scan only networks and systems you own or are explicitly
 authorized to test.
 
 ## Development and license
