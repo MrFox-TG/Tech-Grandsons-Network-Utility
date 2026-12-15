@@ -3,6 +3,10 @@
   import { getVersion } from '@tauri-apps/api/app';
   import { isTauri } from '@tauri-apps/api/core';
   import DnsLookup from './tools/DnsLookup.svelte';
+  import PortScanner from './tools/PortScanner.svelte';
+  import LanScanner from './tools/LanScanner.svelte';
+
+  const scanners = ['Port scanner', 'LAN scanner'];
 
   const tools = ['DNS lookup', 'Ping / traceroute', 'Port scanner', 'LAN scanner',
     'SSH / serial', 'Local network', 'Subnet calculator'];
@@ -22,7 +26,7 @@
       {#each tools as tool}
         <button type="button" class:active={page === tool} aria-current={page === tool ? 'page' : undefined}
           onclick={() => { page = tool; }}>
-          {tool}{#if tool !== tools[0]}<span class="planned">Planned</span>{/if}
+          {tool}{#if tool !== tools[0] && !scanners.includes(tool)}<span class="planned">Planned</span>{/if}
         </button>
       {/each}
     </nav>
@@ -31,6 +35,10 @@
   <main>
     {#if page === tools[0]}
       <DnsLookup />
+    {:else if page === 'Port scanner'}
+      <PortScanner />
+    {:else if page === 'LAN scanner'}
+      <LanScanner />
     {:else}
       <header class="page-heading"><p class="eyebrow">NETWORK TOOLS</p><h1>{page}</h1>
         <p>Planned for the 0.1 beta series. Not available in this build.</p>

@@ -11,3 +11,6 @@ All notable changes to this project are documented here. The format follows
 - Linux desktop shell and a pure Rust network core.
 - DNS lookup with multiple record types, IPv4/IPv6 reverse lookup, system,
   preset and custom resolvers, UDP/TCP, response timing, TTLs, and JSON copy.
+- TCP port scanner with presets, ranges, passive banners, progress, and cancellation.
+- LAN scanner with unprivileged TCP/ICMP discovery, reverse DNS, IPv4 ARP and vendor
+  lookup, sortable results, CSV/JSON export, and Wake-on-LAN.

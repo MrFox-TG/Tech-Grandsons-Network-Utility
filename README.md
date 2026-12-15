@@ -1,15 +1,17 @@
 # Tech Grandsons Network Utility
 
 TG Network Utility is a Linux-only desktop toolkit for network troubleshooting,
-from Tech Grandsons, LLC. This is an early **beta**. DNS lookup works; everything
-else below is planned. The runtime version is shown in the sidebar footer.
+from Tech Grandsons, LLC. This is an early **beta**. See the checklist below for
+available tools. The runtime version is shown in the sidebar footer.
 
 ## Features
 
 - [x] DNS lookup: A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, CAA, and PTR.
 - [x] IPv4/IPv6 reverse lookup; system, Cloudflare, Google, Quad9, and custom DNS;
   UDP/TCP; TTL, responding server IP, elapsed time, and copy as JSON.
-- [ ] Ping/continuous graph, traceroute/MTR, port checks, and LAN discovery.
+- [x] TCP port scanner with common and well-known presets, ranges, and passive banners.
+- [x] LAN discovery with MAC/vendor and hostname lookup, CSV/JSON export, and Wake-on-LAN.
+- [ ] Ping/continuous graph and traceroute/MTR.
 - [ ] SSH, serial console, local interfaces and routes, and subnet calculator.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.
 - [ ] LLDP/CDP, TFTP, syslog, SNMP, Wi-Fi, iperf3, shared export, and scan history.
@@ -75,17 +77,13 @@ npm run build
 
 ## Privileges and authorized use
 
-DNS lookup needs no root or extra capabilities. Planned raw ICMP/ARP operations
-may need `CAP_NET_RAW` on Linux. If an administrator explicitly authorizes it,
-grant it only to a trusted, installed binary rather than running the app as root:
-
-```sh
-sudo setcap cap_net_raw=ep /path/to/tg-netutil
-```
-
-Capabilities can be lost when the binary is replaced. Do not grant them for the
-current DNS-only build. Scan only networks and systems you own or are explicitly
-authorized to test.
+DNS lookup, TCP scanning, and Wake-on-LAN do not need root or extra capabilities.
+LAN discovery uses Linux datagram ICMP only when `net.ipv4.ping_group_range`
+permits it; TCP probes work without it. `/proc/net/arp` supplies best-effort MAC
+addresses for IPv4 neighbors only; cached entries may be stale. Vendor names
+come from the [bundled IEEE MA-L snapshot](crates/tgnu-core/data/lan-oui.md).
+Wake-on-LAN uses IPv4 limited broadcast; delivery and wake are not confirmed.
+Scan only networks and systems you own or are explicitly authorized to test.
 
 ## Development and license
 
