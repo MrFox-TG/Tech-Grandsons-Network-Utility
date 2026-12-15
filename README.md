@@ -13,9 +13,9 @@ available tools. The runtime version is shown in the sidebar footer.
   reverse DNS and repeated per-hop measurements.
 - [x] TCP port scanner with common and well-known presets, ranges, and passive banners.
 - [x] LAN discovery with MAC/vendor and hostname lookup, CSV/JSON export, and Wake-on-LAN.
+- [x] SSH client and serial console with tabbed terminals and optional received-byte logs.
 - [x] Local interfaces, routes, gateways, DNS, and on-demand public IPs.
 - [x] IPv4/IPv6 subnet calculator, splitting, and CIDR summarization.
-- [ ] SSH and serial console.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.
 - [ ] LLDP/CDP, TFTP, syslog, SNMP, Wi-Fi, iperf3, shared export, and scan history.
 
@@ -27,6 +27,23 @@ uses the nameservers in `/etc/resolv.conf`; the lookup does not apply search
 suffixes or `/etc/hosts`. Names are queried as absolute. UDP retries over TCP
 when a response is truncated. Custom resolvers can be separated by commas or
 whitespace. Public and custom resolvers receive the names you query.
+
+SSH verifies the server against `~/.ssh/known_hosts`. For a first connection,
+verify the displayed SHA256 fingerprint independently before choosing **Trust
+once** or **Trust and save**. A known host with an unpinned key is blocked.
+This client does not read OpenSSH client config or support host CAs; use a pinned
+raw host key. Authenticate using a password, an OpenSSH private key (including
+passphrase-protected keys), or the agent available through `SSH_AUTH_SOCK`.
+Profiles are saved under `$XDG_CONFIG_HOME/tg-netutil/sessions.json` (default
+`~/.config/tg-netutil/sessions.json`). Remembered passwords and passphrases are
+stored only in the desktop Secret Service, which must be available and unlocked.
+
+Serial lists `/dev/ttyS*`, `/dev/ttyUSB*`, and `/dev/ttyACM*`. Your account must
+have access to the device, usually through the `uucp` group on Arch or `dialout`
+on Debian/Ubuntu. Log out and back in after membership changes. Use the tab
+controls to change local echo, Enter's line ending, or the received-byte hex view,
+or to send a break. A session log records raw received bytes, which may include
+sensitive content; use a new absolute file path and keep logs private.
 
 ## Build from source
 
@@ -96,8 +113,9 @@ ICMP is a fallback only. If an administrator explicitly authorizes it, grant
 sudo setcap cap_net_raw=ep /path/to/tg-netutil
 ```
 
-Capabilities can be lost when the binary is replaced. Native UDP traceroute
-needs no extra capabilities and does not call `traceroute` or `tracepath`.
+Capabilities can be lost when the binary is replaced. DNS, SSH, and serial do
+not need `CAP_NET_RAW`. Native UDP traceroute needs no extra capabilities and
+does not call `traceroute` or `tracepath`.
 Missing hop replies do not necessarily indicate forwarding loss. Only scan or
 probe systems you own or are authorized to test.
 

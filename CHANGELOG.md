@@ -19,3 +19,7 @@ All notable changes to this project are documented here. The format follows
 - Local interfaces, routes, DNS and on-demand public IPv4/IPv6 lookups.
 - IPv4/IPv6 subnet calculations, binary views, equal-size splitting, and CIDR
   summaries and covering supernets.
+- Tabbed SSH terminals with OpenSSH host key verification, password/key/agent
+  authentication, saved profiles, optional Secret Service credentials, and logs.
+- Serial console with Linux port discovery, configurable framing and flow control,
+  local echo, line endings, break signaling, hex view, and logs.
