@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TG Network Utility",
+  "identifier": "com.techgrandsons.netutil",
+  "version": "0.1.0-beta.1",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "TG Network Utility",
+      "width": 1060,
+      "height": 740,
+      "minWidth": 560,
+      "minHeight": 460
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'",
+      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/256x256.png"],
+    "publisher": "Tech Grandsons, LLC",
+    "category": "Utility",
+    "shortDescription": "DNS lookup and Linux network diagnostics",
+    "license": "MIT",
+    "licenseFile": "../LICENSE"
+  }
+}
