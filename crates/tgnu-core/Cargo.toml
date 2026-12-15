@@ -12,3 +12,4 @@ futures-util = "0.3"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["system-config", "tokio"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt", "net", "time", "io-util"] }
+socket2 = "0.6"

@@ -14,6 +14,7 @@ pub mod lan_scan;
 pub mod neighbors;
 pub mod ping;
 pub mod port_scan;
+pub mod scan_progress;
 pub mod serial;
 pub mod snmp;
 pub mod ssh;
