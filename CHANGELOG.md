@@ -14,3 +14,8 @@ All notable changes to this project are documented here. The format follows
 - TCP port scanner with presets, ranges, passive banners, progress, and cancellation.
 - LAN scanner with unprivileged TCP/ICMP discovery, reverse DNS, IPv4 ARP and vendor
   lookup, sortable results, CSV/JSON export, and Wake-on-LAN.
+- IPv4/IPv6 ping with live latency, loss and jitter, plus native UDP traceroute
+  with reverse DNS and repeated per-hop averages and loss.
+- Local interfaces, routes, DNS and on-demand public IPv4/IPv6 lookups.
+- IPv4/IPv6 subnet calculations, binary views, equal-size splitting, and CIDR
+  summaries and covering supernets.

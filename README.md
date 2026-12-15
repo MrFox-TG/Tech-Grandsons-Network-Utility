@@ -9,10 +9,13 @@ available tools. The runtime version is shown in the sidebar footer.
 - [x] DNS lookup: A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, CAA, and PTR.
 - [x] IPv4/IPv6 reverse lookup; system, Cloudflare, Google, Quad9, and custom DNS;
   UDP/TCP; TTL, responding server IP, elapsed time, and copy as JSON.
+- [x] IPv4/IPv6 ping with continuous graph and stats; native UDP traceroute with
+  reverse DNS and repeated per-hop measurements.
 - [x] TCP port scanner with common and well-known presets, ranges, and passive banners.
 - [x] LAN discovery with MAC/vendor and hostname lookup, CSV/JSON export, and Wake-on-LAN.
-- [ ] Ping/continuous graph and traceroute/MTR.
-- [ ] SSH, serial console, local interfaces and routes, and subnet calculator.
+- [x] Local interfaces, routes, gateways, DNS, and on-demand public IPs.
+- [x] IPv4/IPv6 subnet calculator, splitting, and CIDR summarization.
+- [ ] SSH and serial console.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.
 - [ ] LLDP/CDP, TFTP, syslog, SNMP, Wi-Fi, iperf3, shared export, and scan history.
 
@@ -83,7 +86,24 @@ permits it; TCP probes work without it. `/proc/net/arp` supplies best-effort MAC
 addresses for IPv4 neighbors only; cached entries may be stale. Vendor names
 come from the [bundled IEEE MA-L snapshot](crates/tgnu-core/data/lan-oui.md).
 Wake-on-LAN uses IPv4 limited broadcast; delivery and wake are not confirmed.
-Scan only networks and systems you own or are explicitly authorized to test.
+
+Ping prefers unprivileged ICMP datagram sockets. If denied, ask an administrator
+to include your group in `net.ipv4.ping_group_range` (also used for IPv6). Raw
+ICMP is a fallback only. If an administrator explicitly authorizes it, grant
+`CAP_NET_RAW` only to a trusted, installed binary rather than running as root:
+
+```sh
+sudo setcap cap_net_raw=ep /path/to/tg-netutil
+```
+
+Capabilities can be lost when the binary is replaced. Native UDP traceroute
+needs no extra capabilities and does not call `traceroute` or `tracepath`.
+Missing hop replies do not necessarily indicate forwarding loss. Only scan or
+probe systems you own or are authorized to test.
+
+Local network refresh reads local files and interfaces only. **Fetch public IPs**
+contacts ipify over HTTPS, once for IPv4 and once for IPv6, and reports what the
+service sees (which can be a VPN or proxy address).
 
 ## Development and license
 

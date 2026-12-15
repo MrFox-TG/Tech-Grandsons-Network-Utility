@@ -14,3 +14,5 @@ tauri-plugin-clipboard-manager = "2"
 tgnu-core = { path = "../crates/tgnu-core" }
 futures-util = "0.3"
 tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "sync"] }
