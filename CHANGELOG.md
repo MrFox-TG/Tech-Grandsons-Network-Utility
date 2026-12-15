@@ -11,3 +11,8 @@ All notable changes to this project are documented here. The format follows
 - Linux desktop shell and a pure Rust network core.
 - DNS lookup with multiple record types, IPv4/IPv6 reverse lookup, system,
   preset and custom resolvers, UDP/TCP, response timing, TTLs, and JSON copy.
+- IPv4/IPv6 ping with live latency, loss and jitter, plus native UDP traceroute
+  with reverse DNS and repeated per-hop averages and loss.
+- Local interfaces, routes, DNS and on-demand public IPv4/IPv6 lookups.
+- IPv4/IPv6 subnet calculations, binary views, equal-size splitting, and CIDR
+  summaries and covering supernets.

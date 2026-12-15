@@ -1,16 +1,20 @@
 # Tech Grandsons Network Utility
 
 TG Network Utility is a Linux-only desktop toolkit for network troubleshooting,
-from Tech Grandsons, LLC. This is an early **beta**. DNS lookup works; everything
-else below is planned. The runtime version is shown in the sidebar footer.
+from Tech Grandsons, LLC. This is an early **beta**. The runtime version is shown
+in the sidebar footer.
 
 ## Features
 
 - [x] DNS lookup: A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, CAA, and PTR.
 - [x] IPv4/IPv6 reverse lookup; system, Cloudflare, Google, Quad9, and custom DNS;
   UDP/TCP; TTL, responding server IP, elapsed time, and copy as JSON.
-- [ ] Ping/continuous graph, traceroute/MTR, port checks, and LAN discovery.
-- [ ] SSH, serial console, local interfaces and routes, and subnet calculator.
+- [x] IPv4/IPv6 ping with continuous graph and stats; native UDP traceroute with
+  reverse DNS and repeated per-hop measurements.
+- [x] Local interfaces, routes, gateways, DNS, and on-demand public IPs.
+- [x] IPv4/IPv6 subnet calculator, splitting, and CIDR summarization.
+- [ ] Port checks and LAN discovery.
+- [ ] SSH and serial console.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.
 - [ ] LLDP/CDP, TFTP, syslog, SNMP, Wi-Fi, iperf3, shared export, and scan history.
 
@@ -75,17 +79,23 @@ npm run build
 
 ## Privileges and authorized use
 
-DNS lookup needs no root or extra capabilities. Planned raw ICMP/ARP operations
-may need `CAP_NET_RAW` on Linux. If an administrator explicitly authorizes it,
-grant it only to a trusted, installed binary rather than running the app as root:
+Ping prefers unprivileged ICMP datagram sockets. If denied, ask an administrator
+to include your group in `net.ipv4.ping_group_range` (also used for IPv6). Raw
+ICMP is a fallback only. If an administrator explicitly authorizes it, grant
+`CAP_NET_RAW` only to a trusted, installed binary rather than running as root:
 
 ```sh
 sudo setcap cap_net_raw=ep /path/to/tg-netutil
 ```
 
-Capabilities can be lost when the binary is replaced. Do not grant them for the
-current DNS-only build. Scan only networks and systems you own or are explicitly
-authorized to test.
+Capabilities can be lost when the binary is replaced. Native UDP traceroute
+needs no extra capabilities and does not call `traceroute` or `tracepath`.
+Missing hop replies do not necessarily indicate forwarding loss. Only probe
+systems you own or are authorized to test.
+
+Local network refresh reads local files and interfaces only. **Fetch public IPs**
+contacts ipify over HTTPS, once for IPv4 and once for IPv6, and reports what the
+service sees (which can be a VPN or proxy address).
 
 ## Development and license
 
