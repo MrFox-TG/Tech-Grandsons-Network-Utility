@@ -7,7 +7,7 @@ use tauri::{
     State,
     ipc::{Channel, IpcResponse},
 };
-use tgnu_core::{
+use tgnt_core::{
     lan_scan::{self, LanResult, LanScanRequest},
     port_scan::{self, PortResult, PortScanRequest},
     scan_progress::ScanEvent,

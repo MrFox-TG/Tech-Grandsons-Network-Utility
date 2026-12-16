@@ -168,7 +168,7 @@ fn ping_socket(address: SocketAddr) -> Result<(AsyncFd<Socket>, bool), String> {
         Ok(socket) => (socket, false),
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             let socket = Socket::new(domain, Type::RAW, Some(protocol)).map_err(|raw_error| format!(
-                "ICMP socket permission denied ({error}; raw socket: {raw_error}). Ask an administrator to include your group in net.ipv4.ping_group_range (for IPv4 and IPv6), or grant a trusted installation CAP_NET_RAW with sudo setcap cap_net_raw=ep /path/to/tg-netutil."
+                "ICMP socket permission denied ({error}; raw socket: {raw_error}). Ask an administrator to include your group in net.ipv4.ping_group_range (for IPv4 and IPv6), or grant a trusted installation CAP_NET_RAW with sudo setcap cap_net_raw=ep /path/to/tg-network-toolkit."
             ))?;
             (socket, true)
         }

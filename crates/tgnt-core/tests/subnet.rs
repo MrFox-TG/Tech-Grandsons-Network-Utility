@@ -1,4 +1,4 @@
-use tgnu_core::subnet::{calculate, split, summarize};
+use tgnt_core::subnet::{calculate, split, summarize};
 
 #[test]
 fn calculates_ipv4_network_and_host_range() {

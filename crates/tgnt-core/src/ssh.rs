@@ -755,12 +755,12 @@ mod tests {
         use crate::terminal::Sessions;
         use tokio::sync::mpsc;
 
-        let user = std::env::var("TGNU_SSH_TEST_USER").expect("set TGNU_SSH_TEST_USER");
-        let port = std::env::var("TGNU_SSH_TEST_PORT")
-            .expect("set TGNU_SSH_TEST_PORT")
+        let user = std::env::var("TGNT_SSH_TEST_USER").expect("set TGNT_SSH_TEST_USER");
+        let port = std::env::var("TGNT_SSH_TEST_PORT")
+            .expect("set TGNT_SSH_TEST_PORT")
             .parse()
             .unwrap();
-        let key_path = std::env::var("TGNU_SSH_TEST_KEY").ok();
+        let key_path = std::env::var("TGNT_SSH_TEST_KEY").ok();
         let auth_method = if key_path.is_some() {
             AuthMethod::Key
         } else {
@@ -774,7 +774,7 @@ mod tests {
                 auth_method,
                 key_path,
             },
-            secret: std::env::var("TGNU_SSH_TEST_PASSPHRASE")
+            secret: std::env::var("TGNT_SSH_TEST_PASSPHRASE")
                 .ok()
                 .map(Zeroizing::new),
             saved_profile: None,
@@ -807,12 +807,12 @@ mod tests {
                 .control(
                     "openssh",
                     Control::Write {
-                        bytes: b"printf '__TGNU_%s__\\n' OPENSSH\r".to_vec(),
+                        bytes: b"printf '__TGNT_%s__\\n' OPENSSH\r".to_vec(),
                     },
                 )
                 .unwrap();
             let mut output = Vec::new();
-            let marker = b"__TGNU_OPENSSH__";
+            let marker = b"__TGNT_OPENSSH__";
             loop {
                 match events.recv().await {
                     Some(Event::Output { bytes }) => output.extend(bytes),

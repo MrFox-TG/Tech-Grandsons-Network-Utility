@@ -10,7 +10,7 @@
     "process:allow-restart",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases" }]
+      "allow": [{ "url": "https://github.com/MrFox-TG/Tech-Grandsons-Network-Toolkit/releases" }]
     }
   ]
 }

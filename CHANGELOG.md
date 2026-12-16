@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed the project to Network Toolkit, including its repository, executable,
+  and app identifier. The desktop name remains TG Network Toolkit. On first
+  launch, existing SSH profiles and other files in the old configuration
+  directory are copied if the new directory does not exist. Remembered SSH
+  credentials are copied in Secret Service when first used. The originals are
+  kept. Logs saved to other paths stay in place.
+- The new app identifier starts with fresh webview preferences. AppImage update
+  checks on startup are enabled again by default; turn them off in the sidebar
+  if you previously opted out. Updates still require approval to install.
+
 ## [0.1.0-beta.4] - 2026-12-16
 
 ### Changed
