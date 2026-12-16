@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
+  import { navigation } from '../lib/navigation.svelte';
   import Terminal from './Terminal.svelte';
   import SshForm from './SshForm.svelte';
   import SerialForm from './SerialForm.svelte';
@@ -24,6 +25,8 @@
   let active = $state('');
   let failure = $state('');
   let destroyed = false;
+  const prefill = $derived(navigation.prefill);
+  $effect(() => { if (prefill?.action === 'ssh') mode = 'ssh'; });
 
   async function open(kind: 'ssh', request: SshRequest): Promise<void>;
   async function open(kind: 'serial', request: SerialRequest): Promise<void>;
@@ -186,7 +189,7 @@
   <button type="button" class="secondary" aria-pressed={mode === 'ssh'} onclick={() => { mode = 'ssh'; }}>New SSH</button>
   <button type="button" class="secondary" aria-pressed={mode === 'serial'} onclick={() => { mode = 'serial'; }}>New serial</button>
 </div>
-{#if mode === 'ssh'}<SshForm onOpen={(request) => void open('ssh', request)} />
+{#if mode === 'ssh'}<SshForm {prefill} onOpen={(request) => void open('ssh', request)} />
 {:else}<SerialForm onOpen={(request) => void open('serial', request)} />{/if}
 {#if failure}<p class="notice error" role="alert">{failure}</p>{/if}
 

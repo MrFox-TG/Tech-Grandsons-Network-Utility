@@ -10,6 +10,7 @@ pub mod history;
 pub mod http;
 pub mod interfaces;
 pub mod iperf;
+mod lan_details;
 pub mod lan_scan;
 pub mod neighbors;
 pub mod ping;

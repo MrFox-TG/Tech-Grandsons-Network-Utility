@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { navigation } from '../lib/navigation.svelte';
   import { invoke, isTauri } from '@tauri-apps/api/core';
   import { writeText } from '@tauri-apps/plugin-clipboard-manager';
   import { recordTypes, type DnsResult, type Protocol, type RecordType, type ResolverChoice } from './dns';
@@ -12,6 +14,11 @@
   let failure = $state('');
   let clipboardStatus = $state('');
   let result = $state<DnsResult | null>(null);
+
+  onMount(() => {
+    const prefill = navigation.prefill;
+    if (prefill?.action === 'reverseDns') { name = prefill.host; types = ['PTR']; }
+  });
 
   async function lookup(event: SubmitEvent) {
     event.preventDefault();

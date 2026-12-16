@@ -1,24 +1,27 @@
 //! LAN discovery, name and vendor enrichment, and Wake-on-LAN.
 
 use std::{
+    collections::{BTreeMap, BTreeSet},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
-use futures_util::future::join_all;
+use futures_util::{FutureExt, future::join_all};
 use serde::{Deserialize, Serialize};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::{net::UdpSocket, time::timeout};
 
 use crate::{
     dns::{self, DnsType, Resolver},
+    interfaces, lan_details as details,
     port_scan::{self, PortStatus},
     scan_progress::{ScanEvent, stream_rows, validate_limits},
 };
 
 const MAX_HOSTS: u128 = 4096;
-const PROBE_PORTS: [u16; 6] = [22, 80, 139, 443, 445, 3389];
+const PROBE_PORTS: &[u16] = &[22, 80, 139, 443, 445, 3389];
+pub use details::LanService;
 type Mac = [u8; 6];
 
 #[derive(Debug, Deserialize)]
@@ -29,6 +32,8 @@ pub struct LanScanRequest {
     pub timeout_ms: u64,
     pub reverse_dns: bool,
     pub show_open_ports: bool,
+    #[serde(default)]
+    pub deep_scan: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -48,6 +53,7 @@ pub struct LanResult {
     pub mac: Option<String>,
     pub vendor: Option<&'static str>,
     pub open_ports: Option<Vec<u16>>,
+    pub details: HostDetails,
 }
 
 /// Accept an IP, a same-family inclusive range, or a CIDR (max 4,096 hosts).
@@ -166,6 +172,62 @@ fn vendor_for(mac: &Mac) -> Option<&'static str> {
         .map(|i| index[i].1)
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDetails {
+    pub hostname_source: Option<&'static str>,
+    pub ptr: Option<String>,
+    pub mdns_name: Option<String>,
+    pub mdns_services: BTreeSet<String>,
+    pub netbios_name: Option<String>,
+    pub netbios_workgroup: Option<String>,
+    pub netbios_mac: Option<String>,
+    pub icmp_ttl: Option<u8>,
+    pub os_guess: Option<&'static str>,
+    pub device_hint: Option<&'static str>,
+    pub is_local: bool,
+    pub is_gateway: bool,
+    pub locally_administered_mac: bool,
+    pub services: Vec<LanService>,
+}
+
+#[derive(Default)]
+struct LocalFlags {
+    addresses: BTreeMap<IpAddr, Option<Mac>>,
+    gateways: BTreeSet<IpAddr>,
+}
+
+impl LocalFlags {
+    fn read() -> Self {
+        let Ok(network) = interfaces::local_network() else {
+            return Self::default();
+        };
+        let addresses = network
+            .interfaces
+            .into_iter()
+            .flat_map(|interface| {
+                let mac = interface
+                    .mac
+                    .as_deref()
+                    .and_then(|mac| parse_mac(mac).ok())
+                    .filter(|mac| *mac != [0; 6]);
+                interface.addresses.into_iter().filter_map(move |address| {
+                    address.split('/').next()?.parse().ok().map(|ip| (ip, mac))
+                })
+            })
+            .collect();
+        let gateways = network
+            .default_routes
+            .into_iter()
+            .filter_map(|route| route.gateway)
+            .collect();
+        Self {
+            addresses,
+            gateways,
+        }
+    }
+}
+
 pub async fn scan(
     request: &LanScanRequest,
     mut emit: impl FnMut(ScanEvent<LanResult>) -> Result<(), String>,
@@ -179,49 +241,156 @@ pub async fn scan(
         total: addresses.len(),
         target: None,
     })?;
+    let local = LocalFlags::read();
+    let client = request.deep_scan.then(details::web_client).flatten();
+    // One multicast browse per scan, shared by all host workers. It is polled
+    // concurrently with discovery and is dropped on scan cancellation.
+    let mdns = async {
+        Arc::new(if request.deep_scan {
+            details::mdns(&addresses, limit).await
+        } else {
+            BTreeMap::new()
+        })
+    }
+    .shared();
+    let context = Discovery {
+        limit,
+        request,
+        local: &local,
+        client: client.as_ref(),
+    };
+    // Each deep host can open up to 17 TCP connections at once.
     stream_rows(
-        addresses.into_iter().map(|ip| discover(ip, limit, request)),
-        request.concurrency,
+        addresses
+            .iter()
+            .copied()
+            .map(|ip| discover(ip, &context, mdns.clone())),
+        if request.deep_scan {
+            request.concurrency.min(32)
+        } else {
+            request.concurrency
+        },
         emit,
     )
     .await
 }
 
-async fn discover(ip: IpAddr, limit: Duration, request: &LanScanRequest) -> LanResult {
-    let (icmp, tcp) = tokio::join!(
-        icmp_echo(ip, limit),
-        join_all(
-            PROBE_PORTS
-                .into_iter()
-                .map(|port| port_scan::probe(ip, port, limit, false))
-        )
+type MdnsMap = BTreeMap<IpAddr, details::MdnsHost>;
+
+struct Discovery<'a> {
+    limit: Duration,
+    request: &'a LanScanRequest,
+    local: &'a LocalFlags,
+    client: Option<&'a reqwest::Client>,
+}
+
+async fn discover(
+    ip: IpAddr,
+    scan: &Discovery<'_>,
+    mdns: impl Future<Output = Arc<MdnsMap>>,
+) -> LanResult {
+    let Discovery {
+        limit,
+        request,
+        local,
+        client,
+    } = *scan;
+    let deep = request.deep_scan;
+    let ports = if deep {
+        details::DEEP_PORTS
+    } else {
+        PROBE_PORTS
+    };
+    let ((icmp, tcp, netbios), mdns) = tokio::join!(
+        async {
+            tokio::join!(
+                icmp_echo(ip, limit, deep),
+                join_all(ports.iter().map(|&port| async move {
+                    if deep && port == 22 {
+                        port_scan::probe_ssh(ip, limit).await
+                    } else {
+                        port_scan::probe(ip, port, limit, false).await
+                    }
+                })),
+                async {
+                    if deep {
+                        details::netbios(ip, limit).await
+                    } else {
+                        None
+                    }
+                },
+            )
+        },
+        mdns,
     );
+    let mdns = mdns.get(&ip);
     // A TCP refusal is still a response. Other socket errors are not evidence
     // of liveness (e.g. no route to the destination).
+    let ttl = icmp.and_then(|(_, ttl)| ttl);
     let latency_ms = icmp
+        .map(|(rtt, _)| rtt)
         .into_iter()
+        .chain(netbios.as_ref().map(|(_, rtt)| *rtt))
         .chain(
             tcp.iter()
                 .filter(|probe| matches!(probe.status, PortStatus::Open | PortStatus::Closed))
                 .map(|probe| probe.latency_ms),
         )
         .min();
-    let mac = match ip {
-        IpAddr::V4(ip) => std::fs::read_to_string("/proc/net/arp")
-            .ok()
-            .and_then(|contents| {
-                parse_arp(&contents).find_map(|(address, mac)| (address == ip).then_some(mac))
-            }),
-        IpAddr::V6(_) => None,
-    };
-    let hostname = if request.reverse_dns && latency_ms.is_some() {
-        reverse_name(ip, limit).await
-    } else {
-        None
-    };
+    let is_local = local.addresses.contains_key(&ip);
+    let up = latency_ms.is_some()
+        || is_local
+        || mdns.is_some_and(|m| m.name.is_some() || !m.services.is_empty());
+    let netbios = netbios.map(|(info, _)| info).unwrap_or_default();
+    let mac = local
+        .addresses
+        .get(&ip)
+        .copied()
+        .flatten()
+        .or_else(|| match ip {
+            IpAddr::V4(ip) => std::fs::read_to_string("/proc/net/arp")
+                .ok()
+                .and_then(|contents| {
+                    parse_arp(&contents).find_map(|(address, mac)| (address == ip).then_some(mac))
+                }),
+            IpAddr::V6(_) => None,
+        })
+        .or(netbios.mac);
+    let open: Vec<_> = tcp
+        .into_iter()
+        .filter(|probe| probe.status == PortStatus::Open)
+        .collect();
+    let open_ports: Vec<_> = open.iter().map(|probe| probe.port).collect();
+    let vendor = mac.as_ref().and_then(vendor_for);
+    let (ptr, services) = tokio::join!(
+        async {
+            if request.reverse_dns && up {
+                reverse_name(ip, limit).await
+            } else {
+                None
+            }
+        },
+        async {
+            if deep {
+                join_all(
+                    open.into_iter()
+                        .map(|probe| details::service_details(ip, probe, client, limit)),
+                )
+                .await
+            } else {
+                Vec::new()
+            }
+        },
+    );
+    let mdns_name = mdns.and_then(|m| m.name.clone());
+    let (hostname, hostname_source) = best_name(
+        ptr.as_deref(),
+        mdns_name.as_deref(),
+        netbios.computer.as_deref(),
+    );
     LanResult {
         ip,
-        status: if latency_ms.is_some() {
+        status: if up {
             HostStatus::Up
         } else {
             HostStatus::NoResponse
@@ -229,13 +398,41 @@ async fn discover(ip: IpAddr, limit: Duration, request: &LanScanRequest) -> LanR
         latency_ms,
         hostname,
         mac: mac.map(format_mac),
-        vendor: mac.as_ref().and_then(vendor_for),
-        open_ports: request.show_open_ports.then(|| {
-            tcp.into_iter()
-                .filter_map(|probe| (probe.status == PortStatus::Open).then_some(probe.port))
-                .collect()
-        }),
+        vendor,
+        details: HostDetails {
+            hostname_source,
+            ptr,
+            mdns_name,
+            mdns_services: mdns.map(|m| m.services.clone()).unwrap_or_default(),
+            netbios_name: netbios.computer,
+            netbios_workgroup: netbios.workgroup,
+            netbios_mac: netbios.mac.map(format_mac),
+            icmp_ttl: ttl,
+            os_guess: ttl.and_then(details::os_guess),
+            device_hint: deep
+                .then(|| details::device_hint(&open_ports, vendor))
+                .flatten(),
+            is_local,
+            is_gateway: local.gateways.contains(&ip),
+            locally_administered_mac: mac.is_some_and(|mac| mac[0] & 2 != 0),
+            services,
+        },
+        open_ports: (deep || request.show_open_ports).then_some(open_ports),
     }
+}
+
+fn best_name(
+    ptr: Option<&str>,
+    mdns: Option<&str>,
+    netbios: Option<&str>,
+) -> (Option<String>, Option<&'static str>) {
+    [(ptr, "PTR"), (mdns, "mDNS"), (netbios, "NetBIOS")]
+        .into_iter()
+        .find_map(|(name, source)| {
+            name.filter(|name| !name.is_empty())
+                .map(|name| (Some(name.to_owned()), Some(source)))
+        })
+        .unwrap_or_default()
 }
 
 async fn reverse_name(ip: IpAddr, limit: Duration) -> Option<String> {
@@ -256,7 +453,7 @@ async fn reverse_name(ip: IpAddr, limit: Duration) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-async fn icmp_echo(ip: IpAddr, limit: Duration) -> Option<u128> {
+async fn icmp_echo(ip: IpAddr, limit: Duration, read_ttl: bool) -> Option<(u128, Option<u8>)> {
     let (domain, protocol, request, reply) = if ip.is_ipv4() {
         (Domain::IPV4, Protocol::ICMPV4, 8, 0)
     } else {
@@ -266,6 +463,16 @@ async fn icmp_echo(ip: IpAddr, limit: Duration) -> Option<u128> {
     // Permission errors are expected where ping_group_range excludes this user.
     let socket = Socket::new(domain, Type::DGRAM, Some(protocol)).ok()?;
     socket.set_nonblocking(true).ok()?;
+    let (level, option, kind) = if ip.is_ipv4() {
+        (libc::IPPROTO_IP, libc::IP_RECVTTL, libc::IP_TTL)
+    } else {
+        (
+            libc::IPPROTO_IPV6,
+            libc::IPV6_RECVHOPLIMIT,
+            libc::IPV6_HOPLIMIT,
+        )
+    };
+    let want_ttl = read_ttl && enable_ttl(&socket, level, option);
     socket.connect(&SocketAddr::new(ip, 0).into()).ok()?;
     let id = socket.local_addr().ok()?.as_socket()?.port().to_be_bytes();
     let socket = UdpSocket::from_std(socket.into()).ok()?;
@@ -275,13 +482,22 @@ async fn icmp_echo(ip: IpAddr, limit: Duration) -> Option<u128> {
         socket.send(&packet).await.ok()?;
         let mut buf = [0; 64];
         loop {
-            let n = socket.recv(&mut buf).await.ok()?;
+            let (n, ttl) = if want_ttl {
+                socket
+                    .async_io(tokio::io::Interest::READABLE, || {
+                        recv_ttl(&socket, &mut buf, level, kind)
+                    })
+                    .await
+                    .ok()?
+            } else {
+                (socket.recv(&mut buf).await.ok()?, None)
+            };
             if n == packet.len()
                 && buf[..2] == [reply, 0]
                 && buf[4..6] == id
                 && buf[6..n] == packet[6..]
             {
-                return Some(started.elapsed().as_millis());
+                return Some((started.elapsed().as_millis(), ttl));
             }
         }
     })
@@ -290,8 +506,69 @@ async fn icmp_echo(ip: IpAddr, limit: Duration) -> Option<u128> {
     .flatten()
 }
 
+#[cfg(target_os = "linux")]
+fn enable_ttl(socket: &Socket, level: libc::c_int, option: libc::c_int) -> bool {
+    use std::os::fd::AsRawFd;
+    let enabled: libc::c_int = 1;
+    // SAFETY: setsockopt reads one initialized int for this valid socket.
+    unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            level,
+            option,
+            (&raw const enabled).cast(),
+            size_of_val(&enabled) as libc::socklen_t,
+        ) == 0
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn recv_ttl(
+    socket: &UdpSocket,
+    bytes: &mut [u8],
+    level: libc::c_int,
+    kind: libc::c_int,
+) -> std::io::Result<(usize, Option<u8>)> {
+    use std::os::fd::AsRawFd;
+    let mut data = libc::iovec {
+        iov_base: bytes.as_mut_ptr().cast(),
+        iov_len: bytes.len(),
+    };
+    // Word alignment is required for cmsghdr.
+    let mut control = [0usize; 8];
+    // SAFETY: zeroed msghdr is valid. recvmsg writes only to the live, sized
+    // buffers supplied in the iovec and control fields. CMSG macros walk the
+    // aligned control buffer with the lengths reported by the kernel.
+    unsafe {
+        let mut msg: libc::msghdr = std::mem::zeroed();
+        msg.msg_iov = &mut data;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control.as_mut_ptr().cast();
+        msg.msg_controllen = size_of_val(&control);
+        let size = libc::recvmsg(socket.as_raw_fd(), &mut msg, libc::MSG_DONTWAIT);
+        if size < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if msg.msg_flags & libc::MSG_CTRUNC != 0 {
+            return Ok((size as usize, None));
+        }
+        let mut hdr = libc::CMSG_FIRSTHDR(&msg);
+        while !hdr.is_null() {
+            if (*hdr).cmsg_level == level
+                && (*hdr).cmsg_type == kind
+                && (*hdr).cmsg_len >= libc::CMSG_LEN(size_of::<libc::c_int>() as u32) as usize
+            {
+                let ttl = libc::CMSG_DATA(hdr).cast::<libc::c_int>().read_unaligned();
+                return Ok((size as usize, u8::try_from(ttl).ok()));
+            }
+            hdr = libc::CMSG_NXTHDR(&msg, hdr);
+        }
+        Ok((size as usize, None))
+    }
+}
+
 #[cfg(not(target_os = "linux"))]
-async fn icmp_echo(_: IpAddr, _: Duration) -> Option<u128> {
+async fn icmp_echo(_: IpAddr, _: Duration, _: bool) -> Option<(u128, Option<u8>)> {
     None
 }
 
@@ -362,6 +639,22 @@ mod tests {
     }
 
     #[test]
+    fn deep_names_prefer_ptr_then_mdns_then_netbios() {
+        assert_eq!(
+            best_name(Some("router.example"), Some("router.local"), Some("ROUTER")),
+            (Some("router.example".into()), Some("PTR"))
+        );
+        assert_eq!(
+            best_name(None, Some("router.local"), Some("ROUTER")),
+            (Some("router.local".into()), Some("mDNS"))
+        );
+        assert_eq!(
+            best_name(None, None, Some("ROUTER")),
+            (Some("ROUTER".into()), Some("NetBIOS"))
+        );
+    }
+
+    #[test]
     fn looks_up_global_oui_only() {
         assert_eq!(
             vendor_for(&parse_mac("00:00:0C:12:34:56").unwrap()),
@@ -406,9 +699,9 @@ mod tests {
     async fn pings_loopback() {
         for ip in ["127.0.0.1", "::1"] {
             assert!(
-                icmp_echo(ip.parse().unwrap(), Duration::from_secs(1))
+                icmp_echo(ip.parse().unwrap(), Duration::from_secs(1), true)
                     .await
-                    .is_some()
+                    .is_some_and(|(_, ttl)| ttl.is_some_and(|ttl| ttl > 0))
             );
         }
     }

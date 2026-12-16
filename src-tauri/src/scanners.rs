@@ -1,6 +1,6 @@
 //! IPC adapter for both scanners. A scan lease owns its cancellation slot.
 
-use std::sync::Mutex;
+use std::{net::IpAddr, sync::Mutex};
 
 use futures_util::future::{AbortHandle, Abortable};
 use tauri::{
@@ -105,6 +105,49 @@ pub fn cancel_network_scan(scan_id: String, active: State<'_, ActiveScan>) -> Re
         handle.abort();
     }
     Ok(())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LanDestination {
+    Http,
+    Https,
+    Web8006,
+    Web8080,
+    Web8443,
+    Smb,
+}
+
+#[tauri::command]
+pub async fn open_lan_service(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    ip: IpAddr,
+    destination: LanDestination,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    if window.label() != "main" {
+        return Err("Only the main window can open LAN services.".into());
+    }
+    // The plugin's frontend URL capability remains scoped to the release page.
+    // Its Rust API accepts our fixed destinations without granting arbitrary URLs
+    // to the frontend. No path, credentials, or application arguments cross IPC.
+    let host = match ip {
+        IpAddr::V4(ip) => ip.to_string(),
+        IpAddr::V6(ip) => format!("[{ip}]"),
+    };
+    let url = match destination {
+        LanDestination::Http => format!("http://{host}/"),
+        LanDestination::Https => format!("https://{host}/"),
+        LanDestination::Web8006 => format!("https://{host}:8006/"),
+        LanDestination::Web8080 => format!("http://{host}:8080/"),
+        LanDestination::Web8443 => format!("https://{host}:8443/"),
+        LanDestination::Smb => format!("smb://{host}"),
+    };
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

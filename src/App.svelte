@@ -9,9 +9,9 @@
   import LocalNetwork from './tools/LocalNetwork.svelte';
   import SubnetCalculator from './tools/SubnetCalculator.svelte';
 
-  const tools = ['DNS lookup', 'Ping / traceroute', 'Port scanner', 'LAN scanner',
-    'SSH / serial', 'Local network', 'Subnet calculator'];
-  let page = $state(tools[0]);
+  import { navigation, tools } from './lib/navigation.svelte';
+
+  const page = $derived(navigation.page);
   let sshVisited = $state(false);
   let toast = $state('');
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -23,6 +23,7 @@
   }
 
   onDestroy(() => clearTimeout(toastTimer));
+  $effect(() => { if (page === 'SSH / serial') sshVisited = true; });
 </script>
 
 <div class="shell">
@@ -32,7 +33,7 @@
       <p class="eyebrow">TOOLS</p>
       {#each tools as tool}
         <button type="button" class:active={page === tool} aria-current={page === tool ? 'page' : undefined}
-          onclick={() => { page = tool; if (tool === 'SSH / serial') sshVisited = true; }}>
+          onclick={() => navigation.select(tool)}>
           {tool}
         </button>
       {/each}
@@ -43,14 +44,13 @@
     {#if sshVisited}
       <div hidden={page !== 'SSH / serial'}><SshSerial visible={page === 'SSH / serial'} onClosed={showToast} /></div>
     {/if}
-    {#if page === tools[0]}
+    <div hidden={page !== 'LAN scanner'}><LanScanner /></div>
+    {#if page === 'DNS lookup'}
       <DnsLookup />
     {:else if page === 'Ping / traceroute'}
       <PingTrace />
     {:else if page === 'Port scanner'}
       <PortScanner />
-    {:else if page === 'LAN scanner'}
-      <LanScanner />
     {:else if page === 'Local network'}
       <LocalNetwork />
     {:else if page === 'Subnet calculator'}
@@ -58,7 +58,6 @@
     {/if}
   </main>
 </div>
-
 <div class="terminal-toast" role="status">{toast}</div>
 
 <style>
