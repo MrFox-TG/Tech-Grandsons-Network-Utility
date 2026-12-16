@@ -75,7 +75,7 @@
       await relaunch();
     } catch {
       phase = 'restart-needed';
-      message = 'Update installed. Close and reopen TG Network Utility to finish.';
+      message = 'Update installed. Close and reopen TG Network Toolkit to finish.';
     }
   }
 
