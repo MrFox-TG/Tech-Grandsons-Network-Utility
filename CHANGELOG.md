@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-16
+
 ### Added
 
 - Signed in-app AppImage updates with release notes, download progress, and an
