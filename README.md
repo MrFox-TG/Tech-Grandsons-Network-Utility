@@ -1,6 +1,6 @@
-# Tech Grandsons Network Utility
+# TG Network Toolkit
 
-TG Network Utility is a Linux-only desktop toolkit for network troubleshooting,
+TG Network Toolkit is a Linux-only desktop toolkit for network troubleshooting,
 from Tech Grandsons, LLC. This is an early **beta**. See the checklist below for
 available tools. The runtime version is shown in the sidebar footer.
 
@@ -55,7 +55,8 @@ sensitive content; use a new absolute file path and keep logs private.
 On Arch Linux, use the x86-64 AppImage from the
 [versioned GitHub releases](https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases).
 Move it to a location you own, such as `~/Applications` or `~/.local/bin`, and
-make it executable with `chmod +x /path/to/TG_Network_Utility.AppImage`.
+make it executable with `chmod +x /path/to/TG.Network.Toolkit_<version>_amd64.AppImage`
+(using the actual filename).
 Keep the file and its directory writable by your user so the app can replace it.
 
 Open **Check for updates** in the sidebar footer, review the release notes, and
@@ -63,8 +64,10 @@ choose **Download and install**. The app verifies the download and restarts afte
 installation. **Check on startup** looks for updates at most once every 24 hours;
 it can be turned off and never installs an update without your approval.
 
-If you installed the `.deb`, update manually by downloading and installing the
-new `.deb` with your package manager. Only the AppImage supports in-app updates.
+If you installed the `.deb`, download the new `.deb` and install it locally with
+APT (`sudo apt install ./<downloaded-file>.deb`). The renamed package replaces
+the old package without moving your settings. Only the AppImage supports in-app
+updates.
 
 ## Build from source
 

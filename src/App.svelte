@@ -28,7 +28,7 @@
 
 <div class="shell">
   <aside class="sidebar">
-    <div class="brand"><span class="mark" aria-hidden="true">TG</span><div>Network Utility<small>Tech Grandsons</small></div></div>
+    <div class="brand"><span class="mark" aria-hidden="true">TG</span><div>Network Toolkit<small>Tech Grandsons</small></div></div>
     <nav aria-label="Network tools">
       <p class="eyebrow">TOOLS</p>
       {#each tools as tool}

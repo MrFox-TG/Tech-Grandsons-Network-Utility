@@ -69,5 +69,5 @@ fn main() {
             terminal_commands::ssh_profile_remove,
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run TG Network Utility");
+        .expect("failed to run TG Network Toolkit");
 }

@@ -1,4 +1,4 @@
-//! Network operations for TG Network Utility.
+//! Network operations for TG Network Toolkit.
 
 extern crate critical_section as _;
 
