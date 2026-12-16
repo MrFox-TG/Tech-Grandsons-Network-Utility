@@ -47,6 +47,7 @@ fn main() {
             scanners::scan_lan,
             scanners::cancel_network_scan,
             scanners::wake_on_lan,
+            scanners::open_lan_service,
             scanners::export_lan_scan,
             network_tools::ping_run,
             network_tools::traceroute_run,

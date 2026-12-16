@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { navigation } from '../lib/navigation.svelte';
   import ScanProgress from './ScanProgress.svelte';
   import { Scan } from './scan.svelte';
   import type { PortPreset, PortResult, PortStatus } from './scans';
@@ -21,6 +22,11 @@
   let page = $state(0);
   let results = $derived(scan.rows.filter((row) => !openOnly || row.status === 'open').sort((a, b) => a.port - b.port));
   let visible = $derived(results.slice(page * pageSize, (page + 1) * pageSize));
+
+  onMount(() => {
+    const prefill = navigation.prefill;
+    if (prefill?.action === 'ports') host = prefill.host;
+  });
 
   function start(event: SubmitEvent) {
     event.preventDefault();

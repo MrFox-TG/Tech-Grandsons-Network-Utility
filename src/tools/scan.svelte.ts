@@ -22,6 +22,8 @@ export class Scan<Row> {
   private frame: number | null = null;
   private disposed = false;
 
+  constructor(private onRows?: (rows: Row[]) => void) {}
+
   async start(command: 'scan_tcp_ports' | 'scan_lan', request: object) {
     if (this.active || this.disposed) return;
     this.failure = '';
@@ -100,6 +102,7 @@ export class Scan<Row> {
     this.frame = null;
     if (this.pending.length) {
       this.rows = this.rows.concat(this.pending);
+      this.onRows?.(this.pending);
       this.pending = [];
     }
   }

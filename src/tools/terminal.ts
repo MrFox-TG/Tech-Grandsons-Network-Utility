@@ -14,6 +14,7 @@ export type Decision = 'reject' | 'once' | 'save';
 export type LineEnding = 'cr' | 'lf' | 'crlf';
 export type TerminalEvent =
   | { kind: 'ready' }
+  | { kind: 'deviceRemoved' }
   | { kind: 'output'; bytes: number[] }
   | { kind: 'hostKey'; host: string; fingerprint: string; algorithm: string }
   | { kind: 'notice'; message: string }

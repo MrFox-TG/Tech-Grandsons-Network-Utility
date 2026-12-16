@@ -172,7 +172,32 @@ pub async fn scan(
     .await
 }
 
+#[derive(Clone, Copy)]
+enum Banner {
+    None,
+    Generic,
+    Ssh,
+}
+
 pub(crate) async fn probe(ip: IpAddr, port: u16, limit: Duration, banner: bool) -> PortResult {
+    probe_port(
+        ip,
+        port,
+        limit,
+        if banner {
+            Banner::Generic
+        } else {
+            Banner::None
+        },
+    )
+    .await
+}
+
+pub(crate) async fn probe_ssh(ip: IpAddr, limit: Duration) -> PortResult {
+    probe_port(ip, 22, limit, Banner::Ssh).await
+}
+
+async fn probe_port(ip: IpAddr, port: u16, limit: Duration, banner: Banner) -> PortResult {
     let started = Instant::now();
     let connection = timeout(limit, TcpStream::connect(SocketAddr::new(ip, port))).await;
     let mut result = PortResult {
@@ -189,7 +214,15 @@ pub(crate) async fn probe(ip: IpAddr, port: u16, limit: Duration, banner: bool) 
     match connection {
         Ok(Ok(mut stream)) => {
             result.status = PortStatus::Open;
-            if banner {
+            if matches!(banner, Banner::Ssh) {
+                result.banner = timeout(
+                    limit.min(Duration::from_millis(250)),
+                    read_ssh_banner(&mut stream),
+                )
+                .await
+                .ok()
+                .flatten();
+            } else if matches!(banner, Banner::Generic) {
                 let mut bytes = [0; 256];
                 if let Ok(Ok(n)) = timeout(
                     limit.min(Duration::from_millis(250)),
@@ -220,12 +253,62 @@ pub(crate) async fn probe(ip: IpAddr, port: u16, limit: Duration, banner: bool) 
     result
 }
 
+async fn read_ssh_banner(stream: &mut TcpStream) -> Option<String> {
+    let mut bytes = [0; 1024];
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let read = stream.read(&mut bytes[offset..]).await.ok()?;
+        if read == 0 {
+            break;
+        }
+        offset += read;
+        if let Some(banner) = ssh_banner(&bytes[..offset]) {
+            return Some(banner);
+        }
+    }
+    None
+}
+
+fn ssh_banner(bytes: &[u8]) -> Option<String> {
+    for line in bytes.split_inclusive(|&b| b == b'\n') {
+        let line = line.strip_suffix(b"\n")?;
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let line = std::str::from_utf8(line).ok()?;
+        if !line.starts_with("SSH-") {
+            continue;
+        }
+        let rest = line
+            .strip_prefix("SSH-2.0-")
+            .or_else(|| line.strip_prefix("SSH-1.99-"))?;
+        return (line.len() <= 253
+            && rest
+                .split(' ')
+                .next()
+                .is_some_and(|version| !version.is_empty() && !version.contains('-'))
+            && line.bytes().all(|b| b == b' ' || b.is_ascii_graphic()))
+        .then(|| line.to_owned());
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
     use std::time::Duration;
     use tokio::{io::AsyncWriteExt, net::TcpListener};
+
+    #[test]
+    fn ssh_banner_requires_a_complete_valid_identification_line() {
+        assert_eq!(
+            ssh_banner(b"pre-login notice\r\nSSH-2.0-OpenSSH_9.9 test\r\n\0\x14").as_deref(),
+            Some("SSH-2.0-OpenSSH_9.9 test")
+        );
+        assert_eq!(ssh_banner(b"SSH-2.0-incomplete"), None);
+        assert_eq!(ssh_banner(b"SSH-2.0-\r\n"), None);
+        assert_eq!(ssh_banner(b"SSH-2.0-bad\x1b[31m\r\n"), None);
+        assert_eq!(ssh_banner(b"HTTP/1.1 200 OK\r\n"), None);
+    }
 
     #[test]
     fn parses_inclusive_ranges_and_deduplicates() {

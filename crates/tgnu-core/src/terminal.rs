@@ -38,6 +38,7 @@ impl Default for Size {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Event {
     Ready,
+    DeviceRemoved,
     Output {
         bytes: Vec<u8>,
     },

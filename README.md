@@ -12,8 +12,13 @@ available tools. The runtime version is shown in the sidebar footer.
 - [x] IPv4/IPv6 ping with continuous graph and stats; native UDP traceroute with
   reverse DNS and repeated per-hop measurements.
 - [x] TCP port scanner with common and well-known presets, ranges, and passive banners.
-- [x] LAN discovery with MAC/vendor and hostname lookup, CSV/JSON export, and Wake-on-LAN.
+- [x] LAN scanner opens on launch. Open a host's details to see DNS PTR, IPv4
+  mDNS/DNS-SD and NetBIOS, TCP services, HTTP metadata, SSH banners, and labeled
+  device/OS guesses. Deep scanning is optional. Results include MAC/vendor,
+  local/gateway flags, response times, first/last seen during this app session,
+  CSV/JSON export, and per-host actions to copy, open tools/services, wake, or rescan.
 - [x] SSH client and serial console with tabbed terminals and optional received-byte logs.
+  SSH tabs close on disconnect; serial tabs close when disconnected or unplugged.
 - [x] Local interfaces, routes, gateways, DNS, and on-demand public IPs.
 - [x] IPv4/IPv6 subnet calculator, splitting, and CIDR summarization.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.

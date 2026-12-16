@@ -155,11 +155,19 @@ pub struct OpenRequest {
 
 pub async fn run(request: OpenRequest, io: crate::terminal::SessionIo) -> Result<(), String> {
     let port = request.settings.open()?;
-    run_port(port, request.log_path.as_deref(), request.hex, io).await
+    run_port(
+        port,
+        Some(Path::new(&request.settings.port)),
+        request.log_path.as_deref(),
+        request.hex,
+        io,
+    )
+    .await
 }
 
 async fn run_port(
     mut port: SerialStream,
+    device: Option<&Path>,
     log_path: Option<&Path>,
     mut hex: bool,
     mut io: crate::terminal::SessionIo,
@@ -177,6 +185,7 @@ async fn run_port(
     let result = tokio::select! {
         biased;
         _ = &mut io.cancel => Ok(()),
+        _ = wait_for_removal(device) => io.output.emit(Event::DeviceRemoved),
         result = async {
             loop {
                 tokio::select! {
@@ -219,12 +228,40 @@ async fn run_port(
                     }
                 }
             }
-        } => result,
+        } => {
+            // Linux can report EOF or EIO for a hang-up even when the serial
+            // device is still present. Only a disappeared node removes its tab.
+            if device_removed(device).await {
+                let _ = io.output.emit(Event::DeviceRemoved);
+            }
+            result
+        },
     };
     if breaking {
         let _ = port.clear_break();
     }
     result.and(finish_log(&mut log).await)
+}
+
+async fn device_removed(device: Option<&Path>) -> bool {
+    if let Some(path) = device {
+        return tokio::fs::metadata(path)
+            .await
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound);
+    }
+    false
+}
+
+async fn wait_for_removal(device: Option<&Path>) {
+    if device.is_none() {
+        std::future::pending::<()>().await;
+    }
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if device_removed(device).await {
+            return;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -249,7 +286,7 @@ mod tests {
                 .start(
                     "loopback".into(),
                     move |e| tx.send(e).is_ok(),
-                    |io| run_port(port, None, true, io),
+                    |io| run_port(port, None, None, true, io),
                 )
                 .unwrap();
             assert!(matches!(events.recv().await, Some(Event::Ready)));
@@ -281,6 +318,35 @@ mod tests {
         })
         .await
         .expect("serial integration timed out");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Linux pseudo-terminals"]
+    async fn removed_serial_port_emits_removal_then_releases_session() {
+        use crate::terminal::{Control, Event, Sessions};
+        use tokio::sync::mpsc;
+        use tokio_serial::SerialPort;
+
+        tokio::time::timeout(std::time::Duration::from_secs(4), async {
+            let (peer, port) = SerialStream::pair().unwrap();
+            let device = std::path::PathBuf::from(port.name().unwrap());
+            let (tx, mut events) = mpsc::unbounded_channel();
+            let sessions = Sessions::default();
+            sessions
+                .start(
+                    "removed".into(),
+                    move |e| tx.send(e).is_ok(),
+                    move |io| async move { run_port(port, Some(&device), None, false, io).await },
+                )
+                .unwrap();
+            assert!(matches!(events.recv().await, Some(Event::Ready)));
+            drop(peer);
+            assert!(matches!(events.recv().await, Some(Event::DeviceRemoved)));
+            assert!(matches!(events.recv().await, Some(Event::Closed { .. })));
+            assert!(sessions.control("removed", Control::Break).is_err());
+        })
+        .await
+        .unwrap();
     }
 
     #[test]

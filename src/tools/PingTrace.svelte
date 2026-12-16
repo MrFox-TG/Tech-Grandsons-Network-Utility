@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { navigation } from '../lib/navigation.svelte';
   import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
   import { latency, nextRunId, type Family, type PingUpdate, type RunEvent, type TraceHop } from './probes';
 
@@ -53,6 +54,14 @@
     status = '';
     failure = '';
   }
+
+  onMount(() => {
+    const prefill = navigation.prefill;
+    if (prefill?.action === 'ping' || prefill?.action === 'trace') {
+      host = prefill.host;
+      mode = prefill.action;
+    }
+  });
 
   async function run(event: SubmitEvent) {
     event.preventDefault();

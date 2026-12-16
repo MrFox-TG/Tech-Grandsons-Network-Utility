@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Optional LAN deep scans with PTR, mDNS/DNS-SD, NetBIOS, TCP service details,
+  HTTP metadata, SSH banners, OS/device guesses, and first/last-seen times.
+- Per-host details and actions to copy addresses, open prefilled tools or
+  detected network services, wake a device, and rescan one address.
+
+### Changed
+
+- LAN Scanner is first in the sidebar and opens by default. Scan results stay
+  available when switching tools.
+
+### Fixed
+
+- SSH tabs close when a session ends, including errors during connection or
+  authentication. Explicit serial disconnects and device removal close their tabs too.
+
 ## [0.1.0-beta.2] - 2026-12-16
 
 ### Added

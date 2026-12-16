@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invoke, isTauri } from '@tauri-apps/api/core';
+  import type { HostPrefill } from '../lib/navigation.svelte';
   import type { AuthMethod, Endpoint, Profile, SshRequest } from './terminal';
 
-  let { onOpen }: { onOpen: (request: SshRequest) => void } = $props();
+  let { onOpen, prefill }: { onOpen: (request: SshRequest) => void; prefill: HostPrefill | null } = $props();
   let host = $state('');
   let port = $state<number | undefined>(22);
   let user = $state('');
@@ -22,6 +23,17 @@
     && p.user === user.trim() && p.port === port && p.authMethod === method
     && p.keyPath === (method === 'key' ? keyPath.trim() : null)));
   const useRemembered = $derived(remember && matchingProfile?.remember === true && !secret);
+
+  $effect(() => {
+    if (prefill?.action !== 'ssh') return;
+    host = prefill.host;
+    port = 22;
+    name = '';
+    remember = false;
+    secret = '';
+    failure = '';
+    status = '';
+  });
 
   onMount(() => {
     if (isTauri()) {

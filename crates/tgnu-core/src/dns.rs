@@ -231,16 +231,7 @@ async fn ask_servers(
             ResponseCode::Refused => "REFUSED".into(),
             code => code.to_string(),
         };
-        let records = response
-            .answers
-            .iter()
-            .map(|record| DnsRecord {
-                name: record.name.to_ascii(),
-                record_type: record.record_type().to_string(),
-                ttl: record.ttl,
-                value: record.data.to_string(),
-            })
-            .collect();
+        let records = answer_records(&response.answers);
         Answer {
             record_type: kind.to_string(),
             resolver_ip: Some(ip),
@@ -268,6 +259,27 @@ async fn ask_servers(
     }
 }
 
+fn answer_records(records: &[hickory_resolver::proto::rr::Record]) -> Vec<DnsRecord> {
+    records
+        .iter()
+        .map(|record| DnsRecord {
+            name: record.name.to_ascii(),
+            record_type: record.record_type().to_string(),
+            ttl: record.ttl,
+            value: record.data.to_string(),
+        })
+        .collect()
+}
+
+// LAN discovery drops timed-out lookups; don't leave their transport tasks running.
+struct AbortTransport(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortTransport {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 async fn exchange(
     addr: SocketAddr,
     name: &Name,
@@ -279,9 +291,8 @@ async fn exchange(
             .with_timeout(Some(ATTEMPT_TIMEOUT))
             .build();
         let (mut client, background) = Client::<TokioRuntimeProvider>::from_sender(sender);
-        let task = tokio::spawn(background);
+        let _task = AbortTransport(tokio::spawn(background));
         let response = client.query(name.clone(), DNSClass::IN, kind).await;
-        task.abort();
         let response = response.map_err(|error| error.to_string())?;
         if !response.metadata.truncation {
             return Ok((response, Protocol::Udp));
@@ -298,9 +309,8 @@ async fn exchange(
         .map_err(|error| format!("TCP connect: {error}"))?;
     let (mut client, background) =
         Client::<TokioRuntimeProvider>::with_timeout(stream, sender, ATTEMPT_TIMEOUT);
-    let task = tokio::spawn(background);
+    let _task = AbortTransport(tokio::spawn(background));
     let response = client.query(name.clone(), DNSClass::IN, kind).await;
-    task.abort();
     let response = response.map_err(|error| format!("TCP query: {error}"))?;
     if response.metadata.truncation {
         return Err("Truncated TCP response".into());
@@ -462,6 +472,20 @@ mod tests {
         assert_eq!(transport, Protocol::Tcp);
         assert_eq!(response.answers[0].ttl, 123);
         assert_eq!(response.answers[0].data.to_string(), "192.0.2.1");
+    }
+
+    #[test]
+    fn decodes_compressed_unicast_ptr_response() {
+        use hickory_resolver::proto::op::Message;
+        let bytes = b"\x12\x34\x81\x80\0\x01\0\x01\0\0\0\0\x017\x012\x010\x03192\x07in-addr\x04arpa\0\0\x0c\0\x01\xc0\x0c\0\x0c\0\x01\0\0\0\x3c\0\x10\x06router\x07example\0";
+        let message = Message::from_vec(bytes).unwrap();
+        let records = answer_records(&message.answers);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].name, "7.2.0.192.in-addr.arpa.");
+        assert_eq!(records[0].record_type, "PTR");
+        assert_eq!(records[0].value, "router.example.");
+        assert_eq!(records[0].ttl, 60);
+        assert!(Message::from_vec(&bytes[..bytes.len() - 1]).is_err());
     }
 
     #[test]

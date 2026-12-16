@@ -16,6 +16,14 @@ export interface PortResult {
   error: string | null;
 }
 
+export interface LanService {
+  port: number;
+  service: string;
+  sshBanner: string | null;
+  httpTitle: string | null;
+  httpServer: string | null;
+}
+
 export interface LanResult {
   ip: string;
   status: 'up' | 'noResponse';
@@ -24,6 +32,37 @@ export interface LanResult {
   mac: string | null;
   vendor: string | null;
   openPorts: number[] | null;
+  details: {
+    hostnameSource: 'PTR' | 'mDNS' | 'NetBIOS' | null;
+    ptr: string | null;
+    mdnsName: string | null;
+    mdnsServices: string[];
+    netbiosName: string | null;
+    netbiosWorkgroup: string | null;
+    netbiosMac: string | null;
+    icmpTtl: number | null;
+    osGuess: string | null;
+    deviceHint: string | null;
+    isLocal: boolean;
+    isGateway: boolean;
+    locallyAdministeredMac: boolean;
+    services: LanService[];
+  };
+}
+
+export interface LanObservation { firstSeen: number; lastSeen: number }
+
+export function defaultDeepScan(target: string): boolean {
+  const [address, prefix] = target.trim().split('/', 2);
+  if (prefix !== undefined) return Number(prefix) >= (address.includes(':') ? 120 : 24);
+  if (!address.includes('-')) return true;
+  const [start, end] = address.split('-').map(part => part.trim());
+  try {
+    const first = ipSortKey(start);
+    const last = ipSortKey(end);
+    const distance = BigInt(`0x${last.slice(1)}`) - BigInt(`0x${first.slice(1)}`);
+    return first[0] === last[0] && distance >= 0n && distance < 256n;
+  } catch { return false; }
 }
 
 /** The input is already parsed and canonicalized by Rust's IpAddr. */
