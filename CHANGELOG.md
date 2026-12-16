@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-16
+
 ### Changed
 
 - App renamed to TG Network Toolkit; existing installs update in place.
