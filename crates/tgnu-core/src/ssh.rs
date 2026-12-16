@@ -337,7 +337,8 @@ async fn establish(
     let hosts_path = path.clone();
     let known_hosts = blocking(move || known_hosts_text(&hosts_path)).await?;
     let mut config = client::Config {
-        keepalive_interval: Some(Duration::from_secs(25)),
+        keepalive_interval: Some(Duration::from_secs(15)),
+        keepalive_max: 2,
         nodelay: true,
         ..Default::default()
     };
@@ -501,10 +502,11 @@ async fn run_with_hosts(
                             log_bytes(&mut log, &data).await?;
                             io.output.emit(Event::Output { bytes: data.to_vec() })?;
                         }
-                        Some(ChannelMsg::Close) | None => return Ok(()),
-                        Some(ChannelMsg::ExitStatus { exit_status }) if exit_status != 0 => {
-                            io.output.emit(Event::Notice { message: format!("SSH shell exited with status {exit_status}.") })?;
-                        }
+                        // EOF closes only the output direction. The exit status or channel close can follow it.
+                        Some(ChannelMsg::Close | ChannelMsg::ExitStatus { exit_status: 0 }) => return Ok(()),
+                        Some(ChannelMsg::ExitStatus { exit_status }) => return Err(format!("SSH shell exited with status {exit_status}.")),
+                        Some(ChannelMsg::ExitSignal { signal_name, .. }) => return Err(format!("SSH shell exited on signal {signal_name:?}.")),
+                        None => return Err("SSH connection lost or closed by the server.".into()),
                         _ => {},
                     },
                     ctl = io.control.recv() => match ctl {
@@ -609,6 +611,7 @@ mod tests {
         struct Shell {
             resize: mpsc::UnboundedSender<(u32, u32)>,
             pass: String,
+            remote_exit: bool,
         }
         impl server::Handler for Shell {
             type Error = russh::Error;
@@ -662,7 +665,14 @@ mod tests {
                 bytes: &[u8],
                 session: &mut server::Session,
             ) -> Result<(), Self::Error> {
-                session.data(id, bytes.to_vec())
+                if self.remote_exit {
+                    session.data(id, bytes.to_vec())?;
+                    session.eof(id)?;
+                    session.exit_status_request(id, 7)?;
+                    session.close(id)
+                } else {
+                    session.data(id, bytes.to_vec())
+                }
             }
 
             async fn window_change_request(
@@ -689,11 +699,12 @@ mod tests {
             let pass = format!("loopback-{port}");
             let fixture_secret = pass.clone();
             let server = tokio::spawn(async move {
-                for index in 0..2 {
+                let initial_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+                for index in 0..3 {
                     let (socket, _) = listener.accept().await.unwrap();
-                    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+                    let key = if index == 2 { PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap() } else { initial_key.clone() };
                     let config = Arc::new(server::Config { keys: vec![key], ..Default::default() });
-                    let session = server::run_stream(config, socket, Shell { resize: resize.clone(), pass: fixture_secret.clone() }).await.unwrap();
+                    let session = server::run_stream(config, socket, Shell { resize: resize.clone(), pass: fixture_secret.clone(), remote_exit: index == 1 }).await.unwrap();
                     let result = session.await;
                     if index == 0 { result.unwrap(); }
                 }
@@ -717,6 +728,17 @@ mod tests {
             sessions.close("first");
             assert!(matches!(events.recv().await, Some(Event::Closed { error: None })));
             assert_eq!(fs::read(&log_path).unwrap(), test_bytes);
+
+            let (tx, mut events) = mpsc::unbounded_channel();
+            let remote = make_request(None);
+            let remote_hosts = hosts.clone();
+            sessions.start("remote".into(), move |e| tx.send(e).is_ok(), move |io| run_with_hosts(remote, remote_hosts, io)).unwrap();
+            assert!(matches!(events.recv().await, Some(Event::Ready)));
+            sessions.control("remote", Control::Write { bytes: test_bytes.clone() }).unwrap();
+            assert!(matches!(events.recv().await, Some(Event::Output { bytes }) if bytes == test_bytes));
+            let close_event = events.recv().await;
+            assert!(matches!(close_event, Some(Event::Closed { error: Some(ref error) }) if error.contains("status 7")));
+            assert!(sessions.control("remote", Control::Break).is_err());
 
             let (tx, mut events) = mpsc::unbounded_channel();
             let second = make_request(None);

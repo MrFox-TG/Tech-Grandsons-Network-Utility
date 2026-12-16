@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Updates from './Updates.svelte';
   import DnsLookup from './tools/DnsLookup.svelte';
   import PingTrace from './tools/PingTrace.svelte';
@@ -12,6 +13,16 @@
     'SSH / serial', 'Local network', 'Subnet calculator'];
   let page = $state(tools[0]);
   let sshVisited = $state(false);
+  let toast = $state('');
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showToast(message: string) {
+    clearTimeout(toastTimer);
+    toast = message;
+    toastTimer = setTimeout(() => { toast = ''; }, 8000);
+  }
+
+  onDestroy(() => clearTimeout(toastTimer));
 </script>
 
 <div class="shell">
@@ -30,7 +41,7 @@
   </aside>
   <main>
     {#if sshVisited}
-      <div hidden={page !== 'SSH / serial'}><SshSerial visible={page === 'SSH / serial'} /></div>
+      <div hidden={page !== 'SSH / serial'}><SshSerial visible={page === 'SSH / serial'} onClosed={showToast} /></div>
     {/if}
     {#if page === tools[0]}
       <DnsLookup />
@@ -47,3 +58,13 @@
     {/if}
   </main>
 </div>
+
+<div class="terminal-toast" role="status">{toast}</div>
+
+<style>
+  .terminal-toast:empty { padding: 0; border: 0; box-shadow: none; }
+  .terminal-toast { position: fixed; right: 16px; bottom: 16px; z-index: 10;
+    max-width: min(36rem, calc(100vw - 32px)); padding: 10px 14px; overflow-wrap: anywhere;
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 8px 24px #0006; pointer-events: none; }
+</style>

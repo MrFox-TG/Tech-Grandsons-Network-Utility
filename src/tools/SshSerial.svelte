@@ -7,14 +7,14 @@
   import { endings, type Decision, type LineEnding, type Size, type TerminalControl, type TerminalEvent,
     type SshRequest, type SerialRequest } from './terminal';
 
-  let { visible }: { visible: boolean } = $props();
+  let { visible, onClosed }: { visible: boolean; onClosed: (message: string) => void } = $props();
   type Kind = 'ssh' | 'serial';
   type Tab = {
-    id: string; kind: Kind; title: string; state: 'connecting' | 'ready' | 'closing' | 'closed';
+    id: string; kind: Kind; title: string; state: 'connecting' | 'ready' | 'closed';
     failure: string; notice: string; prompt: Extract<TerminalEvent, { kind: 'hostKey' }> | null;
     deciding: boolean; localEcho: boolean; hex: boolean; lineEnding: LineEnding;
   };
-  type Runtime = { size?: Size; started: boolean; write?: (data: Uint8Array | string) => void;
+  type Runtime = { size?: Size; started: boolean; ended: boolean; deviceRemoved: boolean; write?: (data: Uint8Array | string) => void;
     control: Promise<void>; pending: number };
 
   let tabs = $state<Tab[]>([]);
@@ -32,7 +32,7 @@
     if (!isTauri()) { failure = 'Open the desktop app to start a terminal session.'; return; }
     if (tabs.length >= 16) { failure = 'Close a terminal tab before opening another (16-tab limit).'; return; }
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    const runtime: Runtime = { started: false, control: Promise.resolve(), pending: 0 };
+    const runtime: Runtime = { started: false, ended: false, deviceRemoved: false, control: Promise.resolve(), pending: 0 };
     const title = 'endpoint' in request ? `${request.endpoint.user}@${request.endpoint.host}:${request.endpoint.port}` : request.settings.port;
     runtimes.set(id, runtime);
     tabs.push({ id, kind, title, state: 'connecting', failure: '', notice: '', prompt: null, deciding: false,
@@ -45,25 +45,45 @@
     const events = new Channel<TerminalEvent>((event) => {
       if (destroyed || !runtimes.has(id)) return;
       switch (event.kind) {
-        case 'ready': if (tab.state !== 'closing') tab.state = 'ready'; break;
+        case 'ready': tab.state = 'ready'; break;
         case 'output': runtime.write?.(Uint8Array.from(event.bytes)); break;
         case 'hostKey': if (tab.state === 'connecting') tab.prompt = event; break;
         case 'notice': tab.notice = event.message; break;
-        case 'closed': tab.prompt = null; tab.state = 'closed'; if (event.error) tab.failure = event.error; break;
+        case 'deviceRemoved': runtime.deviceRemoved = true; break;
+        case 'closed':
+          runtime.ended = true;
+          tab.prompt = null;
+          if (tab.kind === 'ssh' || runtime.deviceRemoved) {
+            removeTab(tab);
+            onClosed(`${tab.title}: ${event.error ?? (runtime.deviceRemoved
+              ? 'Serial device removed.' : 'Remote shell ended.')}`);
+          } else {
+            tab.state = 'closed';
+            tab.failure = event.error ?? 'Serial session ended.';
+          }
+          break;
       }
     });
     try {
       await invoke(kind === 'ssh' ? 'ssh_open' : 'serial_open', { id, request, events });
       runtime.started = true;
-      if (destroyed || !runtimes.has(id) || (['closing', 'closed'] as Tab['state'][]).includes(tab.state)) {
+      if (runtime.ended) return;
+      if (destroyed || !runtimes.has(id)) {
         await invoke('terminal_close', { id });
       } else if (runtime.size) {
         resize(tab, runtime.size, true);
       }
     } catch (error) {
-      tab.prompt = null;
-      tab.state = 'closed';
-      tab.failure = String(error);
+      if (!destroyed && !runtime.ended && runtimes.has(id)) {
+        if (tab.kind === 'ssh') {
+          removeTab(tab);
+          onClosed(`Could not open ${tab.title}: ${String(error)}`);
+        } else {
+          tab.prompt = null;
+          tab.state = 'closed';
+          tab.failure = String(error);
+        }
+      }
     } finally {
       if ('secret' in request) request.secret = null;
     }
@@ -131,28 +151,28 @@
     finally { tab.deciding = false; }
   }
 
-  async function disconnect(tab: Tab) {
-    if (tab.state === 'closed' || tab.state === 'closing') return;
-    tab.state = 'closing';
-    tab.prompt = null;
-    const runtime = runtimes.get(tab.id);
-    if (!runtime?.started) { tab.state = 'closed'; return; }
-    try { await invoke('terminal_close', { id: tab.id }); }
-    catch (error) { tab.state = 'closed'; tab.failure = String(error); }
-  }
-
-  function close(tab: Tab) {
-    void disconnect(tab);
+  function removeTab(tab: Tab) {
+    tab.state = 'closed';
     runtimes.delete(tab.id);
     const index = tabs.findIndex((item) => item.id === tab.id);
+    if (index === -1) return;
     tabs.splice(index, 1);
     if (active === tab.id) active = (tabs[index] ?? tabs[index - 1])?.id ?? '';
   }
 
+  async function disconnect(tab: Tab) {
+    const runtime = runtimes.get(tab.id);
+    removeTab(tab);
+    if (!destroyed && tab.kind === 'ssh') onClosed(`${tab.title}: Disconnected by you.`);
+    // If the start invoke is still pending, its acknowledgement handles close.
+    if (!runtime?.started || runtime.ended) return;
+    try { await invoke('terminal_close', { id: tab.id }); }
+    catch (error) { if (!destroyed) failure = `Could not disconnect ${tab.title}: ${String(error)}`; }
+  }
+
   onDestroy(() => {
     destroyed = true;
-    for (const tab of tabs) void disconnect(tab);
-    runtimes.clear();
+    for (const tab of [...tabs]) void disconnect(tab);
   });
 </script>
 
@@ -178,7 +198,7 @@
           <button class="secondary" type="button" aria-pressed={active === tab.id} onclick={() => { active = tab.id; }}>
             <span>{tab.title}</span>{#if tab.prompt} · Verify key{:else if tab.state === 'closed'} · Closed{/if}
           </button>
-          <button class="secondary" type="button" aria-label={`Close ${tab.title}`} onclick={() => close(tab)}>×</button>
+          <button class="secondary" type="button" aria-label={`Close ${tab.title}`} onclick={() => void disconnect(tab)}>×</button>
         </div>
       {/each}
     </div>
@@ -186,9 +206,8 @@
       <section aria-label={tab.title} hidden={active !== tab.id}>
         <div class="results-heading">
           <h2>{tab.kind === 'ssh' ? 'SSH' : 'Serial'} terminal</h2>
-          <p class="hint" role="status">{tab.state === 'ready' ? 'Connected' : tab.state === 'closed' ? 'Disconnected'
-            : tab.state === 'closing' ? 'Disconnecting…' : 'Connecting…'}</p>
-          <button type="button" class="secondary" disabled={tab.state === 'closed' || tab.state === 'closing'} onclick={() => void disconnect(tab)}>Disconnect</button>
+          <p class="hint" role="status">{tab.state === 'ready' ? 'Connected' : tab.state === 'closed' ? 'Disconnected' : 'Connecting…'}</p>
+          <button type="button" class="secondary" onclick={() => void disconnect(tab)}>Disconnect</button>
         </div>
         {#if tab.prompt}
           <div class="notice" role="group" aria-label="Verify unknown SSH host key">
