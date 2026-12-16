@@ -5650,6 +5650,7 @@ version = "0.1.0-beta.1"
 dependencies = [
  "futures-util",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
