@@ -51,8 +51,9 @@ jobs:
             config+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
           fi
           npm run tauri -- build --bundles deb,appimage "${config[@]}" -- --locked
-      - name: Verify packages exist
+      - name: Verify executable and packages exist
         run: |
+          test -x target/release/tg-network-toolkit
           compgen -G 'target/release/bundle/deb/*.deb'
           compgen -G 'target/release/bundle/appimage/*.AppImage'
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -60,7 +61,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tg-netutil-linux-x86_64
+          name: tg-network-toolkit-linux-x86_64
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/deb/*.deb.sig

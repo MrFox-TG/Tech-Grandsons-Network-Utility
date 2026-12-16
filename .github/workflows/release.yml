@@ -56,7 +56,7 @@ jobs:
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tg-netutil-linux-x86_64
+          name: tg-network-toolkit-linux-x86_64
           path: release-assets
       - name: Publish versioned release and generate latest.json
         env:
