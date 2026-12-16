@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { getVersion } from '@tauri-apps/api/app';
-  import { isTauri } from '@tauri-apps/api/core';
+  import Updates from './Updates.svelte';
   import DnsLookup from './tools/DnsLookup.svelte';
   import PingTrace from './tools/PingTrace.svelte';
   import PortScanner from './tools/PortScanner.svelte';
@@ -13,12 +11,7 @@
   const tools = ['DNS lookup', 'Ping / traceroute', 'Port scanner', 'LAN scanner',
     'SSH / serial', 'Local network', 'Subnet calculator'];
   let page = $state(tools[0]);
-  let version = $state('');
   let sshVisited = $state(false);
-
-  onMount(() => {
-    if (isTauri()) getVersion().then((value) => { version = value; }).catch(() => {});
-  });
 </script>
 
 <div class="shell">
@@ -33,7 +26,7 @@
         </button>
       {/each}
     </nav>
-    <footer><span>Linux / Beta</span>{#if version}<code>v{version}</code>{/if}</footer>
+    <Updates />
   </aside>
   <main>
     {#if sshVisited}

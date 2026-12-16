@@ -45,6 +45,22 @@ controls to change local echo, Enter's line ending, or the received-byte hex vie
 or to send a break. A session log records raw received bytes, which may include
 sensitive content; use a new absolute file path and keep logs private.
 
+## Updates
+
+On Arch Linux, use the x86-64 AppImage from the
+[versioned GitHub releases](https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases).
+Move it to a location you own, such as `~/Applications` or `~/.local/bin`, and
+make it executable with `chmod +x /path/to/TG_Network_Utility.AppImage`.
+Keep the file and its directory writable by your user so the app can replace it.
+
+Open **Check for updates** in the sidebar footer, review the release notes, and
+choose **Download and install**. The app verifies the download and restarts after
+installation. **Check on startup** looks for updates at most once every 24 hours;
+it can be turned off and never installs an update without your approval.
+
+If you installed the `.deb`, update manually by downloading and installing the
+new `.deb` with your package manager. Only the AppImage supports in-app updates.
+
 ## Build from source
 
 Install stable Rust with `rustfmt` and `clippy` (for example, `rustup default stable`
@@ -78,7 +94,7 @@ cd Tech-Grandsons-Network-Utility
 npm ci
 npm run tauri -- dev                # Desktop development session
 npm run tauri -- build --no-bundle   # Desktop binary: target/release/tg-netutil
-npm run tauri -- build               # Bundles: target/release/bundle/
+npm run tauri -- build --config '{"bundle":{"createUpdaterArtifacts":false}}'  # Unsigned local bundles
 ```
 
 For AppImage builds, use a Linux build system no newer than the oldest target

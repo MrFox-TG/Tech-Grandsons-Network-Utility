@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Signed in-app AppImage updates with release notes, download progress, and an
+  optional daily check on startup.
 - Linux desktop shell and a pure Rust network core.
 - DNS lookup with multiple record types, IPv4/IPv6 reverse lookup, system,
   preset and custom resolvers, UDP/TCP, response timing, TTLs, and JSON copy.

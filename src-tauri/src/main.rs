@@ -15,15 +15,34 @@ async fn dns_lookup(request: LookupRequest) -> Result<LookupResult, String> {
     .await
 }
 
+#[tauri::command]
+fn is_appimage() -> bool {
+    std::env::var_os("APPIMAGE").is_some_and(|path| !path.is_empty())
+}
+
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    let builder = if is_appimage() {
+        builder
+            .plugin(tauri_plugin_process::init())
+            .plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    };
+    builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .manage(scanners::ActiveScan::default())
         .manage(network_tools::ProbeState::default())
         .manage(tgnu_core::terminal::Sessions::default())
         .invoke_handler(tauri::generate_handler![
             dns_lookup,
+            is_appimage,
             scanners::scan_tcp_ports,
             scanners::scan_lan,
             scanners::cancel_network_scan,
