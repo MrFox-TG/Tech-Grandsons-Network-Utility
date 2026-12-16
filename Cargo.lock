@@ -5646,7 +5646,7 @@ dependencies = [
 
 [[package]]
 name = "tg-netutil"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 dependencies = [
  "futures-util",
  "serde",
@@ -5664,7 +5664,7 @@ dependencies = [
 
 [[package]]
 name = "tgnu-core"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-16
+
 ### Added
 
 - Optional LAN deep scans with PTR, mDNS/DNS-SD, NetBIOS, TCP service details,
