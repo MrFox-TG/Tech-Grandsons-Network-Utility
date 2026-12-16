@@ -23,7 +23,15 @@
       "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
     }
   },
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc2N0JBMkQ4OEQ3ODFEQ0QKUldUTkhYaU4yS0o3ZG95NjhNdW0wM3BBd2dmbUYxSWZweEtYYkh5ZHhuWktEbmtES0hBb0J5ZmcK",
+      "endpoints": ["https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases/download/updater/latest.json"]
+    }
+  },
   "bundle": {
+    "createUpdaterArtifacts": true,
     "active": true,
     "targets": ["deb", "appimage"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/256x256.png"],

@@ -8,18 +8,45 @@ permissions:
   contents: read
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require updater signing secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]; then
+            echo '::error::Releases require TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD repository secrets.'
+            exit 1
+          fi
+
   build:
+    needs: preflight
     uses: ./.github/workflows/ci.yml
+    secrets: inherit
 
   publish:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: linux-release-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install signature verifier
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y minisign
       - name: Verify tag matches the app version
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
@@ -31,19 +58,89 @@ jobs:
         with:
           name: tg-netutil-linux-x86_64
           path: release-assets
-      - name: Publish GitHub release and attach both bundles
+      - name: Publish versioned release and generate latest.json
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           shopt -s nullglob
           debs=(release-assets/deb/*.deb)
           appimages=(release-assets/appimage/*.AppImage)
-          if (( ${#debs[@]} != 1 || ${#appimages[@]} != 1 )); then
-            printf 'Expected one .deb and one AppImage.\n' >&2
+          signatures=(release-assets/appimage/*.AppImage.sig)
+          if (( ${#debs[@]} != 1 || ${#appimages[@]} != 1 || ${#signatures[@]} != 1 )) ||
+            [[ "${signatures[0]}" != "${appimages[0]}.sig" ]]; then
+            echo '::error::Expected one .deb, one AppImage, and its matching .AppImage.sig.'
             exit 1
           fi
-          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes)
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            args+=(--prerelease)
+
+          jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 --decode > release-assets/updater.pub
+          verify_signature() {
+            local trusted_comment
+            base64 --decode "$2" > release-assets/signature.minisig
+            trusted_comment=$(minisign -VQm "$1" -p release-assets/updater.pub -x release-assets/signature.minisig)
+            if [[ "$trusted_comment" != *$'\t'"version:${GITHUB_REF_NAME#v}" ]]; then
+              echo '::error::The AppImage signature is not bound to the release version.'
+              exit 1
+            fi
+          }
+
+          # On a retry, use the exact AppImage and signature already published, not a rebuild.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --pattern '*.AppImage' --pattern '*.AppImage.sig' --dir release-assets/published
+            appimages=(release-assets/published/*.AppImage)
+            signatures=(release-assets/published/*.AppImage.sig)
+            if (( ${#appimages[@]} != 1 || ${#signatures[@]} != 1 )) ||
+              [[ "${signatures[0]}" != "${appimages[0]}.sig" ]]; then
+              echo '::error::Existing release does not have exactly one matching signed AppImage.'
+              exit 1
+            fi
+            verify_signature "${appimages[0]}" "${signatures[0]}"
+          else
+            verify_signature "${appimages[0]}" "${signatures[0]}"
+            args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes)
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" "${args[@]}" -- "${debs[@]}" "${appimages[@]}" "${signatures[@]}"
           fi
-          gh release create "$GITHUB_REF_NAME" "${args[@]}" -- "${debs[@]}" "${appimages[@]}"
+
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")
+          published_at=$(jq -er 'select(.draft == false) | .published_at' <<< "$release")
+          appimage_url=$(jq -er '[.assets[] | select(.state == "uploaded" and (.name | endswith(".AppImage")))]
+            | select(length == 1) | .[0].browser_download_url' <<< "$release")
+          node scripts/update-manifest.mjs build "$GITHUB_REF_NAME" "$appimage_url" \
+            "${signatures[0]}" "$published_at" > release-assets/latest.json
+      - name: Update the fixed updater release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view updater --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create updater --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title 'Update manifest (do not delete)' \
+              --notes 'Managed by the release workflow. Download the app from a versioned release.'
+          fi
+          has_manifest=$(gh release view updater --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq 'any(.assets[]; .name == "latest.json")')
+          if [[ "$has_manifest" == true ]]; then
+            gh release download updater --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir release-assets/current
+            if cmp -s release-assets/latest.json release-assets/current/latest.json; then
+              echo 'The published updater manifest is already current.'
+              exit 0
+            fi
+            should_publish=$(node scripts/update-manifest.mjs should-publish release-assets/latest.json release-assets/current/latest.json)
+            if [[ "$should_publish" == false ]]; then
+              echo 'The updater already points to a newer version; leaving latest.json unchanged.'
+              exit 0
+            fi
+          fi
+          if ! gh release upload updater release-assets/latest.json --repo "$GITHUB_REPOSITORY" --clobber; then
+            # --clobber can delete the old asset before a failed upload.
+            if [[ "$has_manifest" == true ]]; then
+              gh release upload updater release-assets/current/latest.json --repo "$GITHUB_REPOSITORY" --clobber ||
+                echo '::error::Could not restore the prior updater manifest.'
+            fi
+            exit 1
+          fi
+          gh release download updater --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir release-assets/verified
+          cmp release-assets/latest.json release-assets/verified/latest.json

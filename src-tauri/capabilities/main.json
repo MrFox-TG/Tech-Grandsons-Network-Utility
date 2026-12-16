@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Version access and explicit JSON clipboard writes for the main window",
+  "description": "Version access, JSON clipboard writes, and software updates for the main window",
   "windows": ["main"],
-  "permissions": ["core:app:allow-version", "clipboard-manager:allow-write-text"]
+  "permissions": [
+    "core:app:allow-version",
+    "clipboard-manager:allow-write-text",
+    "updater:default",
+    "process:allow-restart",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases" }]
+    }
+  ]
 }

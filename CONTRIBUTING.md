@@ -19,7 +19,7 @@ cargo test --locked --workspace
 npm ci
 npm run check
 npm run build
-npm run tauri -- build --bundles deb,appimage -- --locked
+npm run tauri -- build --bundles deb,appimage --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
 ```
 
 On hosts without WebKitGTK development libraries, run Clippy and tests with
@@ -41,4 +41,21 @@ refreshes both lockfiles without upgrading pinned dependencies, moves unreleased
 notes to a dated section, commits `chore(release): vX`, and makes an annotated
 `vX` tag. It never pushes. Inspect the commit and tag before pushing them; the
 release workflow builds `.deb` and AppImage assets and marks tags containing a
-hyphen as prereleases.
+hyphen as prereleases. Push release tags one at a time and let each release run
+finish before pushing another.
+
+Before releasing, set both repository Actions secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY`: contents of the Tauri updater private key file.
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password protecting that file.
+
+The private key must match the public key in `src-tauri/tauri.conf.json`. Store
+an encrypted backup of the key and password outside the repository. If the key
+or password is lost, users must manually install an AppImage with the new public
+key once before in-app updates can work again. PR and branch builds are unsigned.
+
+The `updater` tag and its prerelease, **Update manifest (do not delete)**, serve
+`latest.json` to both beta and stable installations. Do not delete either or
+edit the manifest by hand. The workflow replaces the asset after publishing a
+signed versioned release; the repository must allow updating release assets
+(immutable releases are incompatible with this arrangement).
