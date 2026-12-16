@@ -38,17 +38,32 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: node --test scripts/update-manifest.test.mjs
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - run: npm run tauri -- build --bundles deb,appimage -- --locked
+      - name: Build Linux packages (sign only for release tags)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          config=()
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            config+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
+          fi
+          npm run tauri -- build --bundles deb,appimage "${config[@]}" -- --locked
       - name: Verify packages exist
         run: |
           compgen -G 'target/release/bundle/deb/*.deb'
           compgen -G 'target/release/bundle/appimage/*.AppImage'
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            compgen -G 'target/release/bundle/appimage/*.AppImage.sig'
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tg-netutil-linux-x86_64
           path: |
             target/release/bundle/deb/*.deb
+            target/release/bundle/deb/*.deb.sig
             target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
