@@ -1,16 +1,21 @@
 # Tech Grandsons Network Utility
 
 TG Network Utility is a Linux-only desktop toolkit for network troubleshooting,
-from Tech Grandsons, LLC. This is an early **beta**. DNS lookup works; everything
-else below is planned. The runtime version is shown in the sidebar footer.
+from Tech Grandsons, LLC. This is an early **beta**. See the checklist below for
+available tools. The runtime version is shown in the sidebar footer.
 
 ## Features
 
 - [x] DNS lookup: A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, CAA, and PTR.
 - [x] IPv4/IPv6 reverse lookup; system, Cloudflare, Google, Quad9, and custom DNS;
   UDP/TCP; TTL, responding server IP, elapsed time, and copy as JSON.
-- [ ] Ping/continuous graph, traceroute/MTR, port checks, and LAN discovery.
-- [ ] SSH, serial console, local interfaces and routes, and subnet calculator.
+- [x] IPv4/IPv6 ping with continuous graph and stats; native UDP traceroute with
+  reverse DNS and repeated per-hop measurements.
+- [x] TCP port scanner with common and well-known presets, ranges, and passive banners.
+- [x] LAN discovery with MAC/vendor and hostname lookup, CSV/JSON export, and Wake-on-LAN.
+- [x] SSH client and serial console with tabbed terminals and optional received-byte logs.
+- [x] Local interfaces, routes, gateways, DNS, and on-demand public IPs.
+- [x] IPv4/IPv6 subnet calculator, splitting, and CIDR summarization.
 - [ ] DNS diagnostics, email DNS/DNSBL, WHOIS/RDAP/ASN, TLS and HTTP checks.
 - [ ] LLDP/CDP, TFTP, syslog, SNMP, Wi-Fi, iperf3, shared export, and scan history.
 
@@ -22,6 +27,23 @@ uses the nameservers in `/etc/resolv.conf`; the lookup does not apply search
 suffixes or `/etc/hosts`. Names are queried as absolute. UDP retries over TCP
 when a response is truncated. Custom resolvers can be separated by commas or
 whitespace. Public and custom resolvers receive the names you query.
+
+SSH verifies the server against `~/.ssh/known_hosts`. For a first connection,
+verify the displayed SHA256 fingerprint independently before choosing **Trust
+once** or **Trust and save**. A known host with an unpinned key is blocked.
+This client does not read OpenSSH client config or support host CAs; use a pinned
+raw host key. Authenticate using a password, an OpenSSH private key (including
+passphrase-protected keys), or the agent available through `SSH_AUTH_SOCK`.
+Profiles are saved under `$XDG_CONFIG_HOME/tg-netutil/sessions.json` (default
+`~/.config/tg-netutil/sessions.json`). Remembered passwords and passphrases are
+stored only in the desktop Secret Service, which must be available and unlocked.
+
+Serial lists `/dev/ttyS*`, `/dev/ttyUSB*`, and `/dev/ttyACM*`. Your account must
+have access to the device, usually through the `uucp` group on Arch or `dialout`
+on Debian/Ubuntu. Log out and back in after membership changes. Use the tab
+controls to change local echo, Enter's line ending, or the received-byte hex view,
+or to send a break. A session log records raw received bytes, which may include
+sensitive content; use a new absolute file path and keep logs private.
 
 ## Build from source
 
@@ -75,17 +97,31 @@ npm run build
 
 ## Privileges and authorized use
 
-DNS lookup needs no root or extra capabilities. Planned raw ICMP/ARP operations
-may need `CAP_NET_RAW` on Linux. If an administrator explicitly authorizes it,
-grant it only to a trusted, installed binary rather than running the app as root:
+DNS lookup, TCP scanning, and Wake-on-LAN do not need root or extra capabilities.
+LAN discovery uses Linux datagram ICMP only when `net.ipv4.ping_group_range`
+permits it; TCP probes work without it. `/proc/net/arp` supplies best-effort MAC
+addresses for IPv4 neighbors only; cached entries may be stale. Vendor names
+come from the [bundled IEEE MA-L snapshot](crates/tgnu-core/data/lan-oui.md).
+Wake-on-LAN uses IPv4 limited broadcast; delivery and wake are not confirmed.
+
+Ping prefers unprivileged ICMP datagram sockets. If denied, ask an administrator
+to include your group in `net.ipv4.ping_group_range` (also used for IPv6). Raw
+ICMP is a fallback only. If an administrator explicitly authorizes it, grant
+`CAP_NET_RAW` only to a trusted, installed binary rather than running as root:
 
 ```sh
 sudo setcap cap_net_raw=ep /path/to/tg-netutil
 ```
 
-Capabilities can be lost when the binary is replaced. Do not grant them for the
-current DNS-only build. Scan only networks and systems you own or are explicitly
-authorized to test.
+Capabilities can be lost when the binary is replaced. DNS, SSH, and serial do
+not need `CAP_NET_RAW`. Native UDP traceroute needs no extra capabilities and
+does not call `traceroute` or `tracepath`.
+Missing hop replies do not necessarily indicate forwarding loss. Only scan or
+probe systems you own or are authorized to test.
+
+Local network refresh reads local files and interfaces only. **Fetch public IPs**
+contacts ipify over HTTPS, once for IPv4 and once for IPv6, and reports what the
+service sees (which can be a VPN or proxy address).
 
 ## Development and license
 
