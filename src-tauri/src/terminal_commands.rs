@@ -1,5 +1,5 @@
 use tauri::{State, ipc::Channel};
-use tgnu_core::{
+use tgnt_core::{
     serial, ssh, ssh_profiles,
     terminal::{Control, Decision, Event, Sessions, Size},
 };

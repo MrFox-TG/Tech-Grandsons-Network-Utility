@@ -8,11 +8,11 @@ import { buildManifest, shouldPublish } from './update-manifest.mjs';
 const date = new Date('2026-12-16T18:30:00Z');
 const tag = 'v0.1.0-beta.2';
 const appImage = `TG.Network.Toolkit_${tag.slice(1)}_amd64.AppImage`;
-const url = `https://github.com/owner/repo/releases/download/${tag}/${appImage}`;
+const url = `https://github.com/MrFox-TG/Tech-Grandsons-Network-Toolkit/releases/download/${tag}/${appImage}`;
 const changelog = `## [Unreleased]\n\nNot included\n\n## [0.1.0-beta.2] - 2026-12-16\n\n### Added\n\n- Updates.\n\n## [0.1.0-beta.1]\n\nOld notes.`;
 
 function signatureFile(t, content) {
-  const directory = mkdtempSync(join(tmpdir(), 'tgnu-manifest-'));
+  const directory = mkdtempSync(join(tmpdir(), 'tgnt-manifest-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, `${appImage}.sig`);
   if (content !== undefined) writeFileSync(path, content);

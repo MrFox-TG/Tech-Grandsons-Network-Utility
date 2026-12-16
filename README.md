@@ -39,8 +39,8 @@ once** or **Trust and save**. A known host with an unpinned key is blocked.
 This client does not read OpenSSH client config or support host CAs; use a pinned
 raw host key. Authenticate using a password, an OpenSSH private key (including
 passphrase-protected keys), or the agent available through `SSH_AUTH_SOCK`.
-Profiles are saved under `$XDG_CONFIG_HOME/tg-netutil/sessions.json` (default
-`~/.config/tg-netutil/sessions.json`). Remembered passwords and passphrases are
+Profiles are saved under `$XDG_CONFIG_HOME/tg-network-toolkit/sessions.json` (default
+`~/.config/tg-network-toolkit/sessions.json`). Remembered passwords and passphrases are
 stored only in the desktop Secret Service, which must be available and unlocked.
 
 Serial lists `/dev/ttyS*`, `/dev/ttyUSB*`, and `/dev/ttyACM*`. Your account must
@@ -53,9 +53,9 @@ sensitive content; use a new absolute file path and keep logs private.
 ## Updates
 
 On Arch Linux, use the x86-64 AppImage from the
-[versioned GitHub releases](https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases).
+[versioned GitHub releases](https://github.com/MrFox-TG/Tech-Grandsons-Network-Toolkit/releases).
 Move it to a location you own, such as `~/Applications` or `~/.local/bin`, and
-make it executable with `chmod +x /path/to/TG.Network.Toolkit_<version>_amd64.AppImage`
+make it executable with `chmod +x "/path/to/TG.Network.Toolkit_<version>_amd64.AppImage"`
 (using the actual filename).
 Keep the file and its directory writable by your user so the app can replace it.
 
@@ -65,9 +65,14 @@ installation. **Check on startup** looks for updates at most once every 24 hours
 it can be turned off and never installs an update without your approval.
 
 If you installed the `.deb`, download the new `.deb` and install it locally with
-APT (`sudo apt install ./<downloaded-file>.deb`). The renamed package replaces
-the old package without moving your settings. Only the AppImage supports in-app
-updates.
+APT (`sudo apt install "./<downloaded-file>.deb"`, using the actual filename).
+Only the AppImage supports in-app updates.
+
+On the first launch after the rename, the app copies the previous configuration
+if the new directory does not already exist. It keeps the original and leaves
+`README-MIGRATED.txt` there. Remembered SSH credentials are copied in Secret
+Service when first used. Session logs saved outside the configuration directory
+stay where you put them.
 
 ## Build from source
 
@@ -97,11 +102,11 @@ sudo apt install git build-essential pkg-config libwebkit2gtk-4.1-dev curl wget 
 ### Build, run, and test
 
 ```sh
-git clone https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility.git
-cd Tech-Grandsons-Network-Utility
+git clone https://github.com/MrFox-TG/Tech-Grandsons-Network-Toolkit.git
+cd Tech-Grandsons-Network-Toolkit
 npm ci
 npm run tauri -- dev                # Desktop development session
-npm run tauri -- build --no-bundle   # Desktop binary: target/release/tg-netutil
+npm run tauri -- build --no-bundle   # Desktop binary: target/release/tg-network-toolkit
 npm run tauri -- build --config '{"bundle":{"createUpdaterArtifacts":false}}'  # Unsigned local bundles
 ```
 
@@ -112,8 +117,8 @@ building the desktop application:
 
 ```sh
 cargo fmt --all --check
-cargo clippy --locked -p tgnu-core -- -D warnings
-cargo test --locked -p tgnu-core
+cargo clippy --locked -p tgnt-core -- -D warnings
+cargo test --locked -p tgnt-core
 npm ci
 npm run check
 npm run build
@@ -125,7 +130,7 @@ DNS lookup, TCP scanning, and Wake-on-LAN do not need root or extra capabilities
 LAN discovery uses Linux datagram ICMP only when `net.ipv4.ping_group_range`
 permits it; TCP probes work without it. `/proc/net/arp` supplies best-effort MAC
 addresses for IPv4 neighbors only; cached entries may be stale. Vendor names
-come from the [bundled IEEE MA-L snapshot](crates/tgnu-core/data/lan-oui.md).
+come from the [bundled IEEE MA-L snapshot](crates/tgnt-core/data/lan-oui.md).
 Wake-on-LAN uses IPv4 limited broadcast; delivery and wake are not confirmed.
 
 Ping prefers unprivileged ICMP datagram sockets. If denied, ask an administrator
@@ -134,7 +139,7 @@ ICMP is a fallback only. If an administrator explicitly authorizes it, grant
 `CAP_NET_RAW` only to a trusted, installed binary rather than running as root:
 
 ```sh
-sudo setcap cap_net_raw=ep /path/to/tg-netutil
+sudo setcap cap_net_raw=ep /path/to/tg-network-toolkit
 ```
 
 Capabilities can be lost when the binary is replaced. DNS, SSH, and serial do

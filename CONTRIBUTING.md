@@ -4,7 +4,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for
 all commits: `type(scope): description`, for example `feat(dns): add PTR lookup`,
 `fix(ui): preserve keyboard navigation`, or `ci: build Linux bundles`.
 
-- Keep network logic in `crates/tgnu-core`; add serializable request/result types
+- Keep network logic in `crates/tgnt-core`; add serializable request/result types
   and unit tests there. Mark tests needing a DNS server or other network service `#[ignore]`.
 - Keep Tauri commands thin. Add a frontend tool page and keep its IPC types in
   sync with the core types. Request only the capabilities a tool actually uses.
@@ -23,7 +23,7 @@ npm run tauri -- build --bundles deb,appimage --config '{"bundle":{"createUpdate
 ```
 
 On hosts without WebKitGTK development libraries, run Clippy and tests with
-`-p tgnu-core` instead of `--workspace`. Use `cargo test -p tgnu-core -- --ignored`
+`-p tgnt-core` instead of `--workspace`. Use `cargo test -p tgnt-core -- --ignored`
 for opt-in network tests. See [README.md](README.md) for system dependencies.
 
 ## Releasing
@@ -53,6 +53,11 @@ The private key must match the public key in `src-tauri/tauri.conf.json`. Store
 an encrypted backup of the key and password outside the repository. If the key
 or password is lost, users must manually install an AppImage with the new public
 key once before in-app updates can work again. PR and branch builds are unsigned.
+
+Older AppImages keep checking for updates through GitHub's redirect from the
+old repository URL after the rename. Do not reuse the old repository name:
+that would break the redirect. Publish from the renamed repository so new
+installs and manifest asset URLs use the new name.
 
 The `updater` tag and its prerelease, **Update manifest (do not delete)**, serve
 `latest.json` to both beta and stable installations. Do not delete either or

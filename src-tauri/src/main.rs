@@ -2,7 +2,7 @@ mod network_tools;
 mod scanners;
 mod terminal_commands;
 
-use tgnu_core::dns::{self, LookupRequest, LookupResult};
+use tgnt_core::dns::{self, LookupRequest, LookupResult};
 
 #[tauri::command]
 async fn dns_lookup(request: LookupRequest) -> Result<LookupResult, String> {
@@ -21,6 +21,9 @@ fn is_appimage() -> bool {
 }
 
 fn main() {
+    if let Err(error) = tgnt_core::ssh_profiles::migrate_config() {
+        eprintln!("{error}");
+    }
     let builder = tauri::Builder::default();
     let builder = if is_appimage() {
         builder
@@ -39,7 +42,7 @@ fn main() {
         )
         .manage(scanners::ActiveScan::default())
         .manage(network_tools::ProbeState::default())
-        .manage(tgnu_core::terminal::Sessions::default())
+        .manage(tgnt_core::terminal::Sessions::default())
         .invoke_handler(tauri::generate_handler![
             dns_lookup,
             is_appimage,

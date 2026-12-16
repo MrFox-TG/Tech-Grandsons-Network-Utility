@@ -5645,7 +5645,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tg-netutil"
+name = "tg-network-toolkit"
 version = "0.1.0-beta.4"
 dependencies = [
  "futures-util",
@@ -5658,12 +5658,12 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
- "tgnu-core",
+ "tgnt-core",
  "tokio",
 ]
 
 [[package]]
-name = "tgnu-core"
+name = "tgnt-core"
 version = "0.1.0-beta.4"
 dependencies = [
  "aws-lc-rs",
@@ -5676,6 +5676,7 @@ dependencies = [
  "rand 0.10.5",
  "reqwest",
  "russh",
+ "rustix",
  "serde",
  "serde_json",
  "socket2",

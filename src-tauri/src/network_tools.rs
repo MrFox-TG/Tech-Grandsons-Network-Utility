@@ -2,7 +2,7 @@ use std::{future::Future, sync::Mutex};
 
 use serde::Serialize;
 use tauri::{State, ipc::Channel};
-use tgnu_core::{interfaces, ping, subnet, traceroute};
+use tgnt_core::{interfaces, ping, subnet, traceroute};
 use tokio::sync::oneshot;
 
 #[derive(Default)]

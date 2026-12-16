@@ -172,7 +172,7 @@ async fn probe(target: SocketAddr, ttl: u8, timeout: Duration) -> Result<Probe, 
     let started = Instant::now();
     let response = time::timeout(timeout, async {
         socket
-            .async_io(Interest::WRITABLE, |socket| socket.send(b"TGNU trace"))
+            .async_io(Interest::WRITABLE, |socket| socket.send(b"TGNT trace"))
             .await?;
         loop {
             let mut ready = socket.ready(Interest::READABLE | Interest::ERROR).await?;

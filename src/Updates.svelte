@@ -6,7 +6,7 @@
   import { relaunch } from '@tauri-apps/plugin-process';
   import { check, type Update } from '@tauri-apps/plugin-updater';
 
-  const releasesUrl = 'https://github.com/MrFox-TG/Tech-Grandsons-Network-Utility/releases';
+  const releasesUrl = 'https://github.com/MrFox-TG/Tech-Grandsons-Network-Toolkit/releases';
   const preferenceKey = 'updates.startup-enabled';
   const lastCheckKey = 'updates.last-check';
   const day = 24 * 60 * 60 * 1000;

@@ -1,5 +1,5 @@
 [package]
-name = "tg-netutil"
+name = "tg-network-toolkit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-clipboard-manager = "2"
-tgnu-core = { path = "../crates/tgnu-core" }
+tgnt-core = { path = "../crates/tgnt-core" }
 futures-util = "0.3"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
